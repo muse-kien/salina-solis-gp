@@ -8,7 +8,10 @@
 
 import assert from 'node:assert/strict';
 import { CIRCUITS } from '../game/src/tracks.js';
-import { createRace, stepRace, raceFingerprint, classification, formatRaceTime, ordinal } from '../game/src/race.js';
+import {
+  awardChampionshipPoints, championshipStandings, CHAMP_POINTS, createRace,
+  stepRace, raceFingerprint, classification, formatRaceTime, normaliseUpgrades, ordinal,
+} from '../game/src/race.js';
 import { aiInput } from '../game/src/ai.js';
 import { createSeededRandom } from '../game/src/random.js';
 
@@ -88,5 +91,73 @@ assert.equal(formatRaceTime(Infinity), '--:--.--');
 assert.equal(ordinal(1), '1ST');
 assert.equal(ordinal(2), '2ND');
 assert.equal(ordinal(8), '8TH');
+
+// 7. createRace is robust to missing / partial / corrupt upgrade records and
+// a missing or non-finite seed: tuning stays finite, never NaN.
+{
+  assert.deepEqual(normaliseUpgrades(undefined), { turbine: 0, aero: 0, capacitor: 0 });
+  assert.deepEqual(normaliseUpgrades(null), { turbine: 0, aero: 0, capacitor: 0 });
+  assert.deepEqual(normaliseUpgrades({ turbine: 3 }), { turbine: 3, aero: 0, capacitor: 0 });
+  assert.deepEqual(normaliseUpgrades({ turbine: 'x', aero: NaN, capacitor: 99 }), { turbine: 0, aero: 0, capacitor: 5 });
+  for (const upgrades of [undefined, null, {}, { turbine: 5 }, { aero: 'fast' }]) {
+    const race = createRace(CIRCUITS[0], undefined, 0, upgrades);
+    assert.equal(race.seed, 7, 'missing seed defaults to 7');
+    for (const value of Object.values(race.player.tuning)) assert.ok(Number.isFinite(value), 'tuning must stay finite');
+  }
+  const noSeed = createRace(CIRCUITS[0]);
+  assert.equal(noSeed.seed, 7);
+  assert.equal(noSeed.player.position, 5, 'player starts P5');
+  assert.equal(noSeed.racers.length, 8);
+  // The seeded rival shuffle is real: different seeds order the rivals
+  // differently, while the same seed replays the same order.
+  const orderOf = (seed) => createRace(CIRCUITS[0], seed).racers.slice(1).map((r) => r.tag).join(',');
+  assert.notEqual(orderOf(7), orderOf(8), 'rival order must vary by seed');
+  assert.equal(orderOf(7), orderOf(7), 'rival order must replay per seed');
+}
+
+// 8. The night circuit finishes a full race with a complete classification,
+// and the championship points table sums to 36 per round.
+{
+  const night = CIRCUITS.find((c) => c.id === 'nightflats');
+  assert.ok(night && night.night, 'Night Salt Flats must exist and be flagged night');
+  const race = createRace(night, 5, 0, { turbine: 2, aero: 1, capacitor: 2 });
+  let guard = 0;
+  while (race.phase !== 'finished' && guard < 60 * 900) {
+    stepRace(race, pilotInput(race), STEP);
+    guard += 1;
+  }
+  assert.equal(race.phase, 'finished', 'night race must finish');
+  const rows = classification(race);
+  assert.deepEqual(rows.map((r) => r.position), [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.equal(CHAMP_POINTS.reduce((a, b) => a + b, 0), 39);
+  const save = { championship: { points: {}, rounds: 0 } };
+  awardChampionshipPoints(save, rows);
+  assert.equal(save.championship.rounds, 1);
+  assert.equal(Object.values(save.championship.points).reduce((a, b) => a + b, 0), 39);
+  const standings = championshipStandings(save.championship.points);
+  assert.equal(standings.length, 8);
+  assert.ok(standings.every((row, i) => i === 0 || standings[i - 1].points >= row.points), 'standings sorted best first');
+  assert.equal(standings.find((row) => row.tag === rows[0].tag).points, 10, 'race winner takes 10 pts');
+  console.log(`night race: winner ${rows[0].tag} in ${formatRaceTime(rows[0].finishTime)}, standings leader ${standings[0].tag} ${standings[0].points} pts`);
+}
+
+// 9. Five circuits, five rounds: the championship accumulates across races.
+{
+  assert.equal(CIRCUITS.length, 5, 'five circuits in v2');
+  const save = { championship: { points: {}, rounds: 0 } };
+  for (const circuit of CIRCUITS) {
+    const race = createRace(circuit, 3, 0, { turbine: 2, aero: 1, capacitor: 2 });
+    let guard = 0;
+    while (race.phase !== 'finished' && guard < 60 * 900) {
+      stepRace(race, pilotInput(race), STEP);
+      guard += 1;
+    }
+    assert.equal(race.phase, 'finished', `${circuit.id} must finish`);
+    awardChampionshipPoints(save, classification(race));
+  }
+  assert.equal(save.championship.rounds, 5);
+  assert.equal(Object.values(save.championship.points).reduce((a, b) => a + b, 0), 39 * 5);
+  console.log('championship after 5 rounds:', championshipStandings(save.championship.points).map((r) => `${r.tag} ${r.points}`).join(', '));
+}
 
 console.log('all determinism tests passed');

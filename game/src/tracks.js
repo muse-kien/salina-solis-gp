@@ -5,9 +5,9 @@
 // road, the collision walls, the AI racing line and the minimap, so a track
 // is only ever described once.
 
-import { BRINE_AMBER, BRINE_CORAL, BRINE_EMERALD, BRINE_TEAL, MESA } from './palette.js';
+import { BRINE_AMBER, BRINE_CORAL, BRINE_EMERALD, BRINE_TEAL, MESA, NIGHT_ACCENT } from './palette.js';
 
-/** The four championships circuits, in menu order. */
+/** The five championship circuits, in menu order. */
 export const CIRCUITS = [
   {
     id: 'mirador',
@@ -67,6 +67,22 @@ export const CIRCUITS = [
       [380, 1050], [720, 980], [1000, 1080], [1330, 1000], [1620, 830],
       [1480, 560], [1660, 330], [1330, 200], [1080, 360], [820, 210],
       [520, 300], [300, 520], [480, 700], [280, 880],
+    ],
+  },
+  {
+    id: 'nightflats',
+    name: 'Night Salt Flats',
+    short: 'NIGHT FLATS',
+    laps: 3,
+    roadWidth: 112,
+    biome: [BRINE_TEAL, BRINE_CORAL, BRINE_AMBER],
+    accent: NIGHT_ACCENT,
+    boostZones: [0.25, 0.7],
+    night: true,
+    points: [
+      [400, 1000], [760, 1080], [1120, 1020], [1460, 1080], [1680, 860],
+      [1560, 600], [1700, 360], [1400, 220], [1060, 340], [780, 220],
+      [500, 300], [300, 520], [440, 760], [280, 940],
     ],
   },
 ];

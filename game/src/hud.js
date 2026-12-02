@@ -265,6 +265,6 @@ export function drawCountdownLights(ctx, race, viewW) {
     ctx.font = `700 26px ${DISPLAY_FONT}`;
     ctx.fillText('GO!', viewW / 2, 152);
   } else {
-    ctx.fillText(`${race.circuit.name.toUpperCase()} · ${race.circuit.laps} LAPS · 8 RACERS`, viewW / 2, 152);
+    ctx.fillText(`${race.circuit.name.toUpperCase()} · ${race.circuit.laps} LAPS · 8 RACERS${race.circuit.night ? ' · NIGHT' : ''}`, viewW / 2, 152);
   }
 }

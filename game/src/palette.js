@@ -21,6 +21,11 @@ export const KERB_IVORY = '#F7F1E3';
 export const BOOST_GOLD = '#FFB703';
 export const SUN_SHADOW = 'rgba(17, 21, 30, 0.34)';
 
+export const NIGHT_ACCENT = '#7DD3FC';
+export const NIGHT_GROUND = '#151A26';
+export const NIGHT_OVERLAY = 'rgba(8, 11, 22, 0.52)';
+export const HEADLIGHT = 'rgba(255, 233, 168, 0.16)';
+
 export const HUD_SURFACE = 'rgba(15, 19, 28, 0.90)';
 export const HUD_BORDER = '#2E3748';
 export const HUD_TEXT = '#F8FAFC';

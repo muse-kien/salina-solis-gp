@@ -6,7 +6,7 @@
 
 import { CIRCUITS } from './tracks.js';
 import { aiInput } from './ai.js';
-import { createRace, stepRace, totalCredits, PHASE_FINISHED, PHASE_RACING } from './race.js';
+import { awardChampionshipPoints, classification, createRace, stepRace, totalCredits, PHASE_FINISHED, PHASE_RACING } from './race.js';
 import { createInput } from './input.js';
 import { createSoundSystem } from './audio.js';
 import { loadGarage, saveGarage, medalForPosition } from './storage.js';
@@ -14,7 +14,7 @@ import { createSeededRandom } from './random.js';
 import { createParticleSystem, spawnParticles, stepParticles, drawParticles } from './particles.js';
 import {
   bakeTrackLayer, drawBoostStrips, drawCallouts, drawCar, drawFinishGantry,
-  drawRivalTag, drawSkidMarks,
+  drawHeadlights, drawRivalTag, drawSkidMarks,
 } from './track-render.js';
 import { drawCountdownLights, drawHud } from './hud.js';
 import { drawMenuScreen, drawResultsScreen } from './screens.js';
@@ -87,6 +87,7 @@ function recordResults() {
     save.medals[race.circuit.id] = medal;
   }
   save.credits += totalCredits(race);
+  if (save.mode === 'champ') awardChampionshipPoints(save, classification(race));
   saveGarage(save);
   sound.victory();
 }
@@ -127,7 +128,7 @@ function emitParticles(dt) {
 
 /** Draw the world: baked layer, dynamic track dressing, cars, gantry. */
 function drawWorld() {
-  ctx.fillStyle = '#EFE7D8';
+  ctx.fillStyle = race?.circuit?.night ? '#0B0E16' : '#EFE7D8';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   if (!race || !baked) return;
   ctx.save();
@@ -138,6 +139,7 @@ function drawWorld() {
   drawBoostStrips(ctx, race.geometry, race.time);
   drawSkidMarks(ctx, race.racers);
   drawParticles(ctx, particles);
+  if (race.circuit.night) drawHeadlights(ctx, race.racers);
   const playerPos = { x: race.player.car.x, y: race.player.car.y };
   for (const racer of race.racers) {
     drawCar(ctx, racer, racer.isPlayer);
@@ -168,6 +170,16 @@ function playRaceEvents() {
 
 /** Handle menu-mode actions (mouse buttons and keys share action names). */
 function handleMenuActions() {
+  if (input.consume('modeSingle') && save.mode !== 'single') {
+    save.mode = 'single';
+    saveGarage(save);
+    sound.click();
+  }
+  if (input.consume('modeChampionship') && save.mode !== 'champ') {
+    save.mode = 'champ';
+    saveGarage(save);
+    sound.click();
+  }
   for (let i = 0; i < CIRCUITS.length; i += 1) {
     if (input.consume(`track${i}`)) { save.selectedTrack = i; sound.click(); }
   }
@@ -332,6 +344,13 @@ if (isShotMode) {
   race = staged.race;
   bakeForRace();
   particles = createParticleSystem(createSeededRandom(shot.seed * 131 + 5));
+  // Staged championship table for the screenshot scenes: four rounds in,
+  // VEX leads the series and the player sits second — the same numbers the
+  // results card and the menu strip show in every ?shot= render.
+  save.championship = {
+    points: { VEX: 38, SOL: 34, KOR: 26, TAR: 22, MIR: 18, ORO: 14, ZEP: 10, TIT: 8 },
+    rounds: 4,
+  };
   if (staged.mode === 'menu') {
     mode = 'menu';
     save.selectedTrack = 0;

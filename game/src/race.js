@@ -19,6 +19,55 @@ const COUNTDOWN_SECONDS = 3.2;
 const BOOST_CHARGE_DRIFT = 26;
 const BOOST_CHARGE_STRIP = 34;
 
+/** Championship points per finishing position: 10-8-6-5-4-3-2-1. */
+export const CHAMP_POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
+
+/** Clamp a garage upgrade level to a finite number in 0..5. */
+function clampUpgradeLevel(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.max(0, Math.min(5, Math.floor(n)));
+}
+
+/** Normalise a possibly partial / corrupt upgrades record to full defaults. */
+export function normaliseUpgrades(upgrades) {
+  const source = (upgrades !== null && typeof upgrades === 'object') ? upgrades : {};
+  return {
+    turbine: clampUpgradeLevel(source.turbine),
+    aero: clampUpgradeLevel(source.aero),
+    capacitor: clampUpgradeLevel(source.capacitor),
+  };
+}
+
+/** The championship standings rows, best first, from a tag -> points map. */
+export function championshipStandings(points) {
+  const names = new Map([[PLAYER_TAG, PLAYER_NAME]]);
+  for (const driver of RIVAL_DRIVERS) names.set(driver.tag, driver.name);
+  return Object.entries(points ?? {})
+    .map(([tag, pts]) => ({ tag, name: names.get(tag) ?? tag, points: Number(pts) || 0 }))
+    .sort((a, b) => b.points - a.points || a.tag.localeCompare(b.tag));
+}
+
+/**
+ * Award championship points for a finished race into `save.championship`
+ * ({ points: {tag: pts}, rounds }) and bump the round counter. Safe to call
+ * with a save that has no championship record yet.
+ */
+export function awardChampionshipPoints(save, rows) {
+  if (!save.championship || typeof save.championship !== 'object') {
+    save.championship = { points: {}, rounds: 0 };
+  }
+  if (!save.championship.points || typeof save.championship.points !== 'object') {
+    save.championship.points = {};
+  }
+  for (const racer of rows) {
+    const pts = CHAMP_POINTS[racer.position - 1] ?? 0;
+    save.championship.points[racer.tag] = (Number(save.championship.points[racer.tag]) || 0) + pts;
+  }
+  save.championship.rounds = (Number(save.championship.rounds) || 0) + 1;
+  return save.championship;
+}
+
 /** Format a race time in seconds as M:SS.cc for the telemetry readouts. */
 export function formatRaceTime(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return '--:--.--';
@@ -37,26 +86,33 @@ export function ordinal(position) {
 
 /**
  * Create a race on `circuit` for player chassis index `carIndex`, with garage
- * upgrade levels {turbine, aero, capacitor} (0..5). Grid order is seeded:
- * the player starts mid-pack so every race opens with cars to pass.
+ * upgrade levels {turbine, aero, capacitor} (0..5). The seed defaults to 7
+ * and upgrades default to 0 per track, so a missing, partial or corrupt
+ * record can never produce a NaN tuning value. The rival running order is
+ * seeded-shuffled, then the player takes grid slot 5 (P5) and the shuffled
+ * rivals fill the other seven slots in that order.
  */
-export function createRace(circuit, seed, carIndex = 0, upgrades = { turbine: 0, aero: 0, capacitor: 0 }) {
+export function createRace(circuit, seed = 7, carIndex = 0, upgrades = {}) {
+  const safeSeed = Number.isFinite(seed) ? seed : 7;
+  const safeUpgrades = normaliseUpgrades(upgrades);
   const geometry = buildTrackGeometry(circuit);
-  const random = createSeededRandom(seed * 7919 + 17);
+  const random = createSeededRandom(safeSeed * 7919 + 17);
   const chassis = PLAYER_CARS[carIndex] ?? PLAYER_CARS[0];
   const tuning = {
-    topSpeed: chassis.topSpeed * (1 + upgrades.turbine * 0.022),
-    grip: chassis.grip * (1 + upgrades.aero * 0.03),
-    boost: chassis.boost * (1 + upgrades.capacitor * 0.09),
+    topSpeed: chassis.topSpeed * (1 + safeUpgrades.turbine * 0.022),
+    grip: chassis.grip * (1 + safeUpgrades.aero * 0.03),
+    boost: chassis.boost * (1 + safeUpgrades.capacitor * 0.09),
   };
   const racers = [];
-  const gridOrder = [0, 1, 2, 3, 4, 5, 6, 7];
-  // Seeded shuffle of the seven rivals; the player takes grid slot 5 (P5).
-  for (let i = gridOrder.length - 1; i > 0; i -= 1) {
+  // Seeded shuffle of the seven rivals: the player takes grid slot 5 (P5)
+  // and the shuffled rivals fill the other seven slots in this order, so
+  // every seed opens with a different midfield to fight through.
+  const rivalOrder = [...RIVAL_DRIVERS];
+  for (let i = rivalOrder.length - 1; i > 0; i -= 1) {
     const j = Math.floor(random() * (i + 1));
-    const tmp = gridOrder[i];
-    gridOrder[i] = gridOrder[j];
-    gridOrder[j] = tmp;
+    const tmp = rivalOrder[i];
+    rivalOrder[i] = rivalOrder[j];
+    rivalOrder[j] = tmp;
   }
   const makeRacer = (slot, isPlayer, driver, spec) => {
     const row = Math.floor(slot / 2);
@@ -96,15 +152,15 @@ export function createRace(circuit, seed, carIndex = 0, upgrades = { turbine: 0,
   };
   racers.push(makeRacer(4, true, { tag: PLAYER_TAG, name: PLAYER_NAME }, chassis));
   let rivalSlot = 0;
-  for (let i = 0; i < RIVAL_DRIVERS.length; i += 1) {
+  for (let i = 0; i < rivalOrder.length; i += 1) {
     if (rivalSlot === 4) rivalSlot += 1;
-    racers.push(makeRacer(rivalSlot, false, RIVAL_DRIVERS[i], RIVAL_DRIVERS[i]));
+    racers.push(makeRacer(rivalSlot, false, rivalOrder[i], rivalOrder[i]));
     rivalSlot += 1;
   }
   return {
     circuit,
     geometry,
-    seed,
+    seed: safeSeed,
     racers,
     player: racers[0],
     phase: PHASE_COUNTDOWN,

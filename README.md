@@ -6,11 +6,13 @@
 
 **Salina Solis GP** — a high-altitude solar-saltworks championship. Top-down
 wedge racers tear across volcanic-asphalt causeways suspended over turquoise,
-coral and amber brine terraces: 4 circuits, 4 selectable solar cars, 7 named
-AI rivals in an 8-car grid, drifting and heliostat strips that charge your
-Solar Boost, live broadcast HUD (position tower, lap/sector telemetry,
+coral and amber brine terraces: 5 circuits (including the Night Salt Flats
+night race, with headlights, stars and a low moon), 4 selectable solar cars,
+7 named AI rivals in an 8-car grid, drifting and heliostat strips that charge
+your Solar Boost, live broadcast HUD (position tower, lap/sector telemetry,
 minimap, RPM/speed/gear cluster), Solar Credits and a 15-step garage upgrade
-tree — all procedural, no assets, no network.
+tree, plus a 5-race championship standings table (10-8-6-5-4-3-2-1 points)
+— all procedural, no assets, no network.
 
 Bounty: https://make.fun/bounty/best-racing-game-20261202-2000
 

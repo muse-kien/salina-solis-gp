@@ -8,7 +8,7 @@ import {
 } from './palette.js';
 import { CIRCUITS } from './tracks.js';
 import { buildTrackGeometry } from './track-geometry.js';
-import { classification, formatRaceTime, ordinal, totalCredits } from './race.js';
+import { championshipStandings, classification, formatRaceTime, ordinal, totalCredits } from './race.js';
 import { medalForPosition, upgradeCost } from './storage.js';
 import { drawCar } from './track-render.js';
 import { hudCard } from './hud.js';
@@ -111,22 +111,24 @@ export function drawMenuScreen(ctx, viewW, viewH, save, input, time) {
   ctx.font = `700 16px ${MONO_FONT}`;
   ctx.textAlign = 'center';
   ctx.fillText(`${save.credits.toLocaleString('en-US')} SC`, panelX + 468, panelY + 48);
-  // Mode toggle.
+  // Mode toggle: SINGLE RACE or the 5-race CHAMPIONSHIP series.
   const modeY = panelY + 104;
+  const champ = save.mode === 'champ';
   ctx.fillStyle = '#171E2C';
   ctx.fillRect(panelX + 26, modeY, 250, 30);
   ctx.fillStyle = '#FF4D2E';
-  ctx.fillRect(panelX + 28, modeY + 2, 122, 26);
-  ctx.fillStyle = '#FFF7ED';
+  ctx.fillRect(panelX + (champ ? 152 : 28), modeY + 2, 122, 26);
+  ctx.fillStyle = champ ? HUD_MUTED : '#FFF7ED';
   ctx.font = "700 11px system-ui, sans-serif";
   ctx.textAlign = 'center';
   ctx.fillText('SINGLE RACE', panelX + 89, modeY + 19);
-  ctx.fillStyle = HUD_MUTED;
-  ctx.fillText('CHAMPIONSHIP (4)', panelX + 213, modeY + 19);
+  ctx.fillStyle = champ ? '#FFF7ED' : HUD_MUTED;
+  ctx.fillText('CHAMPIONSHIP (5)', panelX + 213, modeY + 19);
+  input.attachButton(panelX + 26, modeY, 124, 30, 'modeSingle');
   input.attachButton(panelX + 152, modeY, 124, 30, 'modeChampionship');
-  // Circuit cards, 2 x 2.
+  // Circuit cards, 2 columns x 3 rows for the five circuits.
   const cardW = 254;
-  const cardH = 118;
+  const cardH = 96;
   CIRCUITS.forEach((circuit, i) => {
     const cx = panelX + 26 + (i % 2) * (cardW + 12);
     const cy = panelY + 148 + Math.floor(i / 2) * (cardH + 10);
@@ -136,7 +138,7 @@ export function drawMenuScreen(ctx, viewW, viewH, save, input, time) {
     ctx.strokeStyle = selected ? '#FF4D2E' : HUD_BORDER;
     ctx.lineWidth = selected ? 2 : 1;
     ctx.strokeRect(cx + 0.5, cy + 0.5, cardW - 1, cardH - 1);
-    drawCircuitOutline(ctx, circuit, cx + 14, cy + 14, 96, 74, circuit.accent);
+    drawCircuitOutline(ctx, circuit, cx + 14, cy + 10, 96, 58, circuit.accent);
     ctx.fillStyle = HUD_TEXT;
     ctx.textAlign = 'left';
     // Shrink the display font until the circuit name fits its card column.
@@ -146,40 +148,46 @@ export function drawMenuScreen(ctx, viewW, viewH, save, input, time) {
       nameSize -= 0.5;
       ctx.font = `700 ${nameSize}px ${DISPLAY_FONT}`;
     }
-    ctx.fillText(circuit.name.toUpperCase(), cx + 122, cy + 30);
+    ctx.fillText(circuit.name.toUpperCase(), cx + 122, cy + 26);
     ctx.fillStyle = HUD_MUTED;
     ctx.font = "600 10.5px system-ui, sans-serif";
-    ctx.fillText(`${circuit.laps} LAPS · 8 RACERS`, cx + 122, cy + 48);
+    ctx.fillText(`${circuit.laps} LAPS · 8 RACERS`, cx + 122, cy + 44);
     const best = save.bestLaps[circuit.id];
     ctx.font = `600 11px ${MONO_FONT}`;
     ctx.fillStyle = best ? BOOST_GOLD : HUD_MUTED;
-    ctx.fillText(best ? `BEST ${formatRaceTime(best)}` : 'BEST --:--.--', cx + 122, cy + 68);
+    ctx.fillText(best ? `BEST ${formatRaceTime(best)}` : 'BEST --:--.--', cx + 122, cy + 62);
+    if (circuit.night) {
+      ctx.fillStyle = '#7DD3FC';
+      ctx.font = "700 10.5px system-ui, sans-serif";
+      ctx.fillText('NIGHT RACE', cx + 122, cy + 80);
+    }
     const medal = save.medals[circuit.id];
     if (medal) {
       ctx.fillStyle = medal === 'gold' ? '#FFB703' : medal === 'silver' ? '#CBD5E1' : '#D08A4E';
       ctx.beginPath();
-      ctx.arc(cx + cardW - 20, cy + 20, 9, 0, Math.PI * 2);
+      ctx.arc(cx + cardW - 20, cy + 18, 9, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#11151E';
       ctx.font = '700 9px system-ui, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(medal === 'gold' ? 'G' : medal === 'silver' ? 'S' : 'B', cx + cardW - 20, cy + 23);
+      ctx.fillText(medal === 'gold' ? 'G' : medal === 'silver' ? 'S' : 'B', cx + cardW - 20, cy + 21);
     }
     input.attachButton(cx, cy, cardW, cardH, `track${i}`);
   });
   // Car bay: rotating chassis preview, car tabs and upgrade tracks.
-  const bayY = panelY + 148 + 2 * (cardH + 10) + 8;
+  const bayY = panelY + 148 + 3 * (cardH + 8) + 8;
+  const bayH = 88;
   const chassis = PLAYER_CARS[save.selectedCar];
   const preview = {
     car: { x: 0, y: 0, heading: time * 0.45, steer: 0.25, brakeLight: false },
     color: chassis.color, stripe: chassis.stripe, number: chassis.number,
   };
   ctx.fillStyle = 'rgba(23, 30, 44, 0.9)';
-  ctx.fillRect(panelX + 26, bayY, 150, 96);
+  ctx.fillRect(panelX + 26, bayY, 150, bayH);
   ctx.strokeStyle = HUD_BORDER;
-  ctx.strokeRect(panelX + 26.5, bayY + 0.5, 149, 95);
+  ctx.strokeRect(panelX + 26.5, bayY + 0.5, 149, bayH - 1);
   ctx.save();
-  ctx.translate(panelX + 101, bayY + 48);
+  ctx.translate(panelX + 101, bayY + 44);
   ctx.scale(1.5, 1.5);
   drawCar(ctx, preview, false);
   ctx.restore();
@@ -234,6 +242,20 @@ export function drawMenuScreen(ctx, viewW, viewH, save, input, time) {
       ctx.fillText('MAX', ux + 137, uy + 10);
     }
   });
+  // Championship standings strip: the series leader and the player's points.
+  {
+    const standings = championshipStandings(save.championship?.points ?? {});
+    const rounds = Number(save.championship?.rounds) || 0;
+    const you = standings.find((row) => row.tag === 'SOL');
+    const leader = standings[0];
+    const line = rounds === 0
+      ? 'CHAMPIONSHIP (5 RACES) — NO ROUNDS YET · SWITCH MODE TO RACE THE SERIES'
+      : `CHAMPIONSHIP · ${rounds} ROUND${rounds === 1 ? '' : 'S'} · LEADER ${leader.tag} ${leader.points} PTS · YOU ${you ? you.points : 0} PTS`;
+    ctx.fillStyle = HUD_MUTED;
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.textAlign = 'left';
+    ctx.fillText(line, panelX + 26, bayY + bayH + 16);
+  }
   // Start CTA and the key legend.
   const ctaY = panelY + panelH - 84;
   drawButton(ctx, input, panelX + 26, ctaY, 514, 44, locked ? `UNLOCK ${chassis.name.toUpperCase()} — ${chassis.cost} SC` : 'START RACE  [ENTER]', 'startRace', true);
@@ -248,7 +270,7 @@ export function drawResultsScreen(ctx, viewW, viewH, race, save, input, isRecord
   ctx.fillStyle = 'rgba(8, 10, 16, 0.45)';
   ctx.fillRect(0, 0, viewW, viewH);
   const w = 800;
-  const h = 520;
+  const h = 600;
   const x = (viewW - w) / 2;
   const y = (viewH - h) / 2;
   hudCard(ctx, x, y, w, h);
@@ -287,7 +309,7 @@ export function drawResultsScreen(ctx, viewW, viewH, race, save, input, isRecord
   const rows = classification(race);
   ctx.font = `600 13px ${MONO_FONT}`;
   rows.forEach((racer, i) => {
-    const ry = y + 128 + i * 27;
+    const ry = y + 128 + i * 24;
     if (racer.isPlayer) {
       ctx.fillStyle = 'rgba(255, 77, 46, 0.25)';
       ctx.fillRect(x + 22, ry - 16, w - 44, 23);
@@ -304,7 +326,7 @@ export function drawResultsScreen(ctx, viewW, viewH, race, save, input, isRecord
     ctx.fillText(formatRaceTime(racer.bestLap), x + w - 40, ry);
   });
   // Credits payout breakdown.
-  const payY = y + 128 + 8 * 27 + 14;
+  const payY = y + 128 + 8 * 24 + 14;
   ctx.fillStyle = HUD_MUTED;
   ctx.font = "600 10.5px system-ui, sans-serif";
   ctx.textAlign = 'left';
@@ -318,6 +340,39 @@ export function drawResultsScreen(ctx, viewW, viewH, race, save, input, isRecord
   ctx.fillStyle = HUD_MUTED;
   ctx.font = `600 12px ${MONO_FONT}`;
   ctx.fillText(`BANK ${save.credits.toLocaleString('en-US')} SC`, x + 250, payY + 46);
+  // Championship standings: cumulative points across the 5-race series.
+  const standY = payY + 66;
+  ctx.fillStyle = HUD_MUTED;
+  ctx.font = "600 10.5px system-ui, sans-serif";
+  ctx.textAlign = 'left';
+  const rounds = Number(save.championship?.rounds) || 0;
+  ctx.fillText(`CHAMPIONSHIP STANDINGS — ${rounds} ROUND${rounds === 1 ? '' : 'S'} · 10-8-6-5-4-3-2-1 PTS`, x + 34, standY);
+  const standings = championshipStandings(save.championship?.points ?? {});
+  if (standings.length === 0) {
+    ctx.fillStyle = HUD_MUTED;
+    ctx.font = `600 12px ${MONO_FONT}`;
+    ctx.fillText('NO ROUNDS YET — SWITCH TO CHAMPIONSHIP MODE TO SCORE SERIES POINTS', x + 34, standY + 22);
+  } else {
+    const shown = standings.slice(0, 5);
+    if (!shown.some((row) => row.tag === 'SOL') && standings.some((row) => row.tag === 'SOL')) {
+      shown.push(standings.find((row) => row.tag === 'SOL'));
+    }
+    ctx.font = `600 13px ${MONO_FONT}`;
+    shown.forEach((row) => {
+      const rank = standings.indexOf(row) + 1;
+      const sy = standY + 22 + shown.indexOf(row) * 18;
+      if (row.tag === 'SOL') {
+        ctx.fillStyle = 'rgba(255, 77, 46, 0.25)';
+        ctx.fillRect(x + 22, sy - 14, w - 44, 17);
+      }
+      ctx.fillStyle = HUD_TEXT;
+      ctx.textAlign = 'left';
+      ctx.fillText(`${rank}  ${row.tag}  ${row.name}`, x + 34, sy);
+      ctx.fillStyle = BOOST_GOLD;
+      ctx.textAlign = 'right';
+      ctx.fillText(`${row.points} PTS`, x + w - 40, sy);
+    });
+  }
   // Action footer.
   const btnY = y + h - 58;
   drawButton(ctx, input, x + 34, btnY, 220, 40, 'NEXT CIRCUIT  [ENTER]', 'nextRace', true);

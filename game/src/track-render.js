@@ -7,8 +7,8 @@
 // the cars so racers visibly pass underneath it.
 
 import {
-  ASPHALT, BARRIER, BOOST_GOLD, BRINE_SHALLOW, KERB_IVORY, KERB_RED,
-  MESA_SHADOW, RACING_GROOVE, SALT_CRUST, SALT_DIKE, SUN_SHADOW,
+  ASPHALT, BARRIER, BOOST_GOLD, BRINE_SHALLOW, HEADLIGHT, KERB_IVORY, KERB_RED,
+  MESA_SHADOW, NIGHT_GROUND, NIGHT_OVERLAY, RACING_GROOVE, SALT_CRUST, SALT_DIKE, SUN_SHADOW,
 } from './palette.js';
 import { createSeededRandom } from './random.js';
 import { pointAtFraction } from './track-geometry.js';
@@ -221,7 +221,7 @@ export function bakeTrackLayer(geometry, seed) {
   const circuit = geometry.circuit;
 
   // Salt crust base and scattered dry patches.
-  ctx.fillStyle = SALT_CRUST;
+  ctx.fillStyle = circuit.night ? NIGHT_GROUND : SALT_CRUST;
   ctx.fillRect(bounds.minX - WORLD_PAD, bounds.minY - WORLD_PAD, width, height);
   ctx.fillStyle = 'rgba(217, 199, 176, 0.5)';
   for (let i = 0; i < 40; i += 1) {
@@ -257,6 +257,38 @@ export function bakeTrackLayer(geometry, seed) {
   const helioB = pointAtFraction(geometry, 0.68, -(circuit.roadWidth / 2 + 130));
   drawHeliostatCluster(ctx, helioA.x, helioA.y, random);
   drawHeliostatCluster(ctx, helioB.x, helioB.y, random);
+
+  // Night circuits: dim the terrain under a dusk overlay, then pin stars and
+  // a low moon over it. The road, kerbs and markings are drawn after this,
+  // so they stay bright against the darkened salt flats.
+  if (circuit.night) {
+    ctx.fillStyle = NIGHT_OVERLAY;
+    ctx.fillRect(bounds.minX - WORLD_PAD, bounds.minY - WORLD_PAD, width, height);
+    for (let i = 0; i < 110; i += 1) {
+      const x = bounds.minX - WORLD_PAD + random() * (bounds.maxX - bounds.minX + WORLD_PAD * 2);
+      const y = bounds.minY - WORLD_PAD + random() * (bounds.maxY - bounds.minY + WORLD_PAD * 2);
+      ctx.fillStyle = `rgba(247, 241, 227, ${0.25 + random() * 0.6})`;
+      const r = random() < 0.12 ? 2.4 : 1.2;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const moonX = bounds.minX + 180;
+    const moonY = bounds.minY + 130;
+    ctx.fillStyle = 'rgba(247, 241, 227, 0.16)';
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, 64, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F7F1E3';
+    ctx.beginPath();
+    ctx.arc(moonX, moonY, 34, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(203, 213, 225, 0.85)';
+    ctx.beginPath();
+    ctx.arc(moonX - 10, moonY - 6, 7, 0, Math.PI * 2);
+    ctx.arc(moonX + 9, moonY + 10, 5, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   // Viaduct shadow, barrier wall, kerbs, asphalt and racing groove.
   ctx.save();
@@ -342,6 +374,29 @@ export function drawSkidMarks(ctx, racers) {
       ctx.fillRect(-7, CAR_WIDTH / 2 - 6, 14, 4);
       ctx.restore();
     }
+  }
+  ctx.restore();
+}
+
+/** Headlight beams for night circuits: a pale cone ahead of every car. */
+export function drawHeadlights(ctx, racers) {
+  ctx.save();
+  ctx.fillStyle = HEADLIGHT;
+  for (const racer of racers) {
+    const car = racer.car;
+    const reach = 150;
+    const spread = 46;
+    const nx = Math.cos(car.heading);
+    const ny = Math.sin(car.heading);
+    const px = -ny;
+    const py = nx;
+    ctx.beginPath();
+    ctx.moveTo(car.x + nx * 20 - px * 8, car.y + ny * 20 - py * 8);
+    ctx.lineTo(car.x + nx * reach - px * spread, car.y + ny * reach - py * spread);
+    ctx.lineTo(car.x + nx * reach + px * spread, car.y + ny * reach + py * spread);
+    ctx.lineTo(car.x + nx * 20 + px * 8, car.y + ny * 20 + py * 8);
+    ctx.closePath();
+    ctx.fill();
   }
   ctx.restore();
 }

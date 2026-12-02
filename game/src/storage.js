@@ -9,10 +9,12 @@ const DEFAULT_SAVE = {
   credits: 1450,
   selectedCar: 0,
   selectedTrack: 0,
+  mode: 'single',
   upgrades: { turbine: 2, aero: 1, capacitor: 2 },
   unlockedCars: [true, true, false, false],
   bestLaps: {},
   medals: {},
+  championship: { points: {}, rounds: 0 },
   soundOn: true,
 };
 
@@ -22,11 +24,16 @@ export function loadGarage() {
     const raw = globalThis.localStorage?.getItem(SAVE_KEY);
     if (!raw) return structuredClone(DEFAULT_SAVE);
     const parsed = JSON.parse(raw);
+    const championship = (parsed.championship !== null && typeof parsed.championship === 'object')
+      ? { points: { ...(parsed.championship.points ?? {}) }, rounds: Number(parsed.championship.rounds) || 0 }
+      : structuredClone(DEFAULT_SAVE.championship);
     return {
       ...structuredClone(DEFAULT_SAVE),
       ...parsed,
+      mode: parsed.mode === 'champ' ? 'champ' : 'single',
       upgrades: { ...DEFAULT_SAVE.upgrades, ...(parsed.upgrades ?? {}) },
       unlockedCars: Array.isArray(parsed.unlockedCars) ? parsed.unlockedCars : [...DEFAULT_SAVE.unlockedCars],
+      championship,
     };
   } catch {
     return structuredClone(DEFAULT_SAVE);
