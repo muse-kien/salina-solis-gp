@@ -47,7 +47,7 @@ let paused = false;
 let resultsRecorded = false;
 let resultsIsRecord = false;
 let attractTimer = 0;
-const camera = { x: 0, y: 0, zoom: 1 };
+const camera = { x: 0, y: 0, zoom: 1, shakeX: 0, shakeY: 0 };
 
 /** (Re)build the baked static layer for the current race's circuit. */
 function bakeForRace() {
@@ -110,8 +110,17 @@ function updateCamera(dt) {
   const blend = Math.min(1, dt * 4.2);
   camera.x += (targetX - camera.x) * blend;
   camera.y += (targetY - camera.y) * blend;
-  const targetZoom = speed > 300 ? 0.88 : speed > 180 ? 0.95 : 1.04;
+  let targetZoom = speed > 300 ? 0.88 : speed > 180 ? 0.95 : 1.04;
+  // Boost kick: while the Solar Boost burns the frame widens a touch, so
+  // firing it feels like the world stretching past.
+  if (car.boostActive > 0) targetZoom *= 0.93;
   camera.zoom += (targetZoom - camera.zoom) * Math.min(1, dt * 1.6);
+  // High-speed tremor: a whisper of vibration past ~250 KM/H, a pure
+  // function of the race clock so it can never feed back into the chase.
+  const kmh = speed * 0.78;
+  const amp = Math.max(0, Math.min(1, (kmh - 250) / 75)) * 2.2;
+  camera.shakeX = Math.sin(race.time * 43.7) * amp;
+  camera.shakeY = Math.cos(race.time * 38.3) * amp * 0.7;
 }
 
 /** Spawn the per-frame effect particles from car states. */
@@ -134,9 +143,13 @@ function emitParticles(dt) {
       }
     }
   }
-  if (race.phase === PHASE_FINISHED && race.player.position === 1 && race.time - race.finishedAt < 1.4) {
+  // Podium celebration: spark bursts around the player's car for the
+  // first moments after the finish. The window is measured on raceTime —
+  // finishedAt is a raceTime stamp, and the old race.time comparison sat
+  // a whole countdown (~3.2 s) ahead of it, so the burst could never fire.
+  if (race.phase === PHASE_FINISHED && race.player.position <= 3 && race.raceTime - race.finishedAt < 1.4) {
     const car = race.player.car;
-    spawnParticles(particles, 'spark', car.x, car.y - 10, car.heading, 2, 1.2);
+    spawnParticles(particles, 'spark', car.x, car.y - 10, car.heading, race.player.position === 1 ? 3 : 2, 1.2);
   }
   stepParticles(particles, dt);
 }
@@ -149,7 +162,7 @@ function drawWorld() {
   ctx.save();
   ctx.translate(VIEW_W / 2, VIEW_H / 2);
   ctx.scale(camera.zoom, camera.zoom);
-  ctx.translate(-camera.x, -camera.y);
+  ctx.translate(-camera.x - camera.shakeX, -camera.y - camera.shakeY);
   ctx.drawImage(baked.canvas, -baked.ox, -baked.oy);
   drawDynamicScenery(ctx, baked.scenery, race.time, race.circuit.night);
   drawBoostStrips(ctx, race.geometry, race.time);

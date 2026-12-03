@@ -1,5 +1,28 @@
 # CHANGELOG — Salina Solis GP
 
+## v6 (2026-12-03, unsubmitted — presentation polish on v5, parent submits)
+
+- **Speed you can feel.** The radial speed streaks no longer wait for the
+  Solar Boost: they fade in with raw pace from ~215 KM/H (up to half
+  strength on a fast clean run) and a soft vignette deepens with the same
+  intensity, so the frame edges close in as speed builds. Boost still
+  burns at full strength with its gold edge-glow. Everything is a pure
+  function of the race state — the simulation is untouched and the seed-7
+  fingerprint stays `ede5fdc8`.
+- **Camera with a pulse.** Firing the boost now kicks the chase camera
+  slightly wider while it burns, and past ~250 KM/H the frame carries a
+  whisper of deterministic tremor (a function of the race clock, never
+  fed back into the chase blend).
+- **The finish moment actually fires.** The podium spark celebration was
+  gated on `race.time - finishedAt`, but `finishedAt` is a raceTime stamp
+  and `race.time` runs a whole countdown ahead of it — the burst could
+  never trigger. The window is now measured on raceTime, and any podium
+  finish (not just the win) celebrates with spark bursts behind the
+  results card.
+- **Duels on the minimap.** A rival inside ~75 units of the player gets a
+  pulsing red ring on the minimap and the player marker answers with a
+  gold ring, so a battle building off-screen reads at a glance.
+
 ## v5 (2026-12-03, unsubmitted — feature upgrade on the QC-passed v4, parent submits)
 
 - **Rival personalities.** Each of the seven AI rivals now carries a

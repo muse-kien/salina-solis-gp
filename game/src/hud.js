@@ -171,7 +171,11 @@ export function drawMinimap(ctx, race, x, y, w, h) {
   ctx.strokeStyle = '#11151E';
   ctx.lineWidth = 1.4;
   ctx.strokeRect(fx - 3.5, fy - 3.5, 7, 7);
-  // Rival dots, then the larger player arrow.
+  // Rival dots, then the larger player arrow. A rival inside striking
+  // range (~75 world units) gets a pulsing alert ring, so a duel building
+  // off-screen still reads on the minimap at a glance.
+  const playerForBattle = race.player;
+  let inBattle = false;
   for (const racer of race.racers) {
     if (racer.isPlayer) continue;
     const [mx, my] = toMap(racer.car.x, racer.car.y);
@@ -179,9 +183,25 @@ export function drawMinimap(ctx, race, x, y, w, h) {
     ctx.beginPath();
     ctx.arc(mx, my, 3.4, 0, Math.PI * 2);
     ctx.fill();
+    const dist = Math.hypot(racer.car.x - playerForBattle.car.x, racer.car.y - playerForBattle.car.y);
+    if (dist < 75) {
+      inBattle = true;
+      ctx.strokeStyle = HUD_ALERT;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(mx, my, 6.4 + Math.sin(race.time * 6) * 1.1, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
   const player = race.player;
   const [px, py] = toMap(player.car.x, player.car.y);
+  if (inBattle) {
+    ctx.strokeStyle = BOOST_GOLD;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(px, py, 8.6 + Math.sin(race.time * 6) * 1.1, 0, Math.PI * 2);
+    ctx.stroke();
+  }
   ctx.save();
   ctx.translate(px, py);
   ctx.rotate(player.car.heading);
@@ -286,13 +306,21 @@ const BOOST_STREAKS = (() => {
 })();
 
 /**
- * Screen-space Solar Boost spectacle: radial speed streaks streaming past
- * the camera and a warm gold edge glow while the player's boost burns.
- * A pure function of the race clock — no state, no host randomness.
+ * Screen-space speed sensation: radial streaks streaming past the camera
+ * and a warm gold edge glow. The streaks fade in with raw pace (from
+ * ~215 KM/H, so a fast clean run already feels fast) and burn at full
+ * strength while the player's Solar Boost fires; a soft vignette deepens
+ * with the same intensity so speed reads at the frame edges too.
+ * A pure function of the race state — no state, no host randomness.
  */
 export function drawBoostFx(ctx, race, viewW, viewH) {
   const car = race.player.car;
-  if (car.boostActive <= 0 || race.phase !== PHASE_RACING) return;
+  if (race.phase !== PHASE_RACING) return;
+  const boosting = car.boostActive > 0;
+  const kmh = speedKmh(car);
+  // 0 below ~215 KM/H, ramping to 0.55 at full pace; boost pins it to 1.
+  const intensity = boosting ? 1 : Math.max(0, Math.min(0.55, (kmh - 215) / 155));
+  if (intensity <= 0) return;
   const cx = viewW / 2;
   const cy = viewH / 2;
   const maxR = Math.hypot(cx, cy);
@@ -303,7 +331,7 @@ export function drawBoostFx(ctx, race, viewW, viewH) {
     // Each streak cycles outward; its phase offset keeps them desynced.
     const cycle = (race.time * 1.7 + streak.phase) % 1;
     const r = (streak.radius + cycle * 0.55) * maxR;
-    const alpha = Math.sin(cycle * Math.PI) * 0.34;
+    const alpha = Math.sin(cycle * Math.PI) * 0.34 * intensity;
     if (alpha <= 0.02) continue;
     const dx = Math.cos(streak.angle);
     const dy = Math.sin(streak.angle);
@@ -315,6 +343,15 @@ export function drawBoostFx(ctx, race, viewW, viewH) {
     ctx.stroke();
   }
   ctx.restore();
+  // Speed vignette: the corners close in as pace builds (stronger on boost).
+  ctx.save();
+  const vignette = ctx.createRadialGradient(cx, cy, maxR * 0.52, cx, cy, maxR * 1.02);
+  vignette.addColorStop(0, 'rgba(12, 9, 4, 0)');
+  vignette.addColorStop(1, `rgba(12, 9, 4, ${(0.17 * intensity).toFixed(3)})`);
+  ctx.fillStyle = vignette;
+  ctx.fillRect(0, 0, viewW, viewH);
+  ctx.restore();
+  if (!boosting) return;
   // Gold edge glow, layered strokes (no shadow blur) breathing with time.
   ctx.save();
   const pulse = 0.1 + 0.05 * Math.sin(race.time * 9);
