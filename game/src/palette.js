@@ -44,15 +44,23 @@ export const PLAYER_CARS = [
   { id: 'mirage', name: 'Mirage-04', number: '04', color: '#10B981', stripe: '#F7F1E3', topSpeed: 0.99, grip: 1.02, boost: 1.25, cost: 900 },
 ];
 
-/** The seven named AI rivals: tag, roof number, livery and base pace factor. */
+/**
+ * The seven named AI rivals: tag, roof number, livery, base pace factor and
+ * a driving personality the AI reads every step —
+ *   nerve:   corner-speed budget multiplier (higher brakes later),
+ *   greed:   Solar Boost eagerness (lower fire threshold, shorter cooldown),
+ *   swagger: how wide and how fast the personal lane wanders.
+ * The personalities are plain constants, so a seeded race still replays
+ * exactly; they only change HOW each rival drives, never the physics.
+ */
 export const RIVAL_DRIVERS = [
-  { tag: 'VEX', name: 'Vex Aranda', number: '07', color: '#3B82F6', stripe: '#F7F1E3', pace: 0.985 },
-  { tag: 'KOR', name: 'Kor Sable', number: '12', color: '#FACC15', stripe: '#11151E', pace: 0.975 },
-  { tag: 'TAR', name: 'Tara Ilex', number: '04', color: '#A855F7', stripe: '#F7F1E3', pace: 0.965 },
-  { tag: 'MIR', name: 'Mira Sol', number: '21', color: '#EC4899', stripe: '#F7F1E3', pace: 0.955 },
-  { tag: 'ORO', name: 'Oro Lindt', number: '33', color: '#22C55E', stripe: '#11151E', pace: 0.945 },
-  { tag: 'ZEP', name: 'Zeph Kade', number: '18', color: '#F97316', stripe: '#F7F1E3', pace: 0.935 },
-  { tag: 'TIT', name: 'Tito Marne', number: '44', color: '#E2E8F0', stripe: '#11151E', pace: 0.925 },
+  { tag: 'VEX', name: 'Vex Aranda', number: '07', color: '#3B82F6', stripe: '#F7F1E3', pace: 0.985, nerve: 1.07, greed: 0.8, swagger: 0.8 },
+  { tag: 'KOR', name: 'Kor Sable', number: '12', color: '#FACC15', stripe: '#11151E', pace: 0.975, nerve: 1.03, greed: 0.5, swagger: 1.25 },
+  { tag: 'TAR', name: 'Tara Ilex', number: '04', color: '#A855F7', stripe: '#F7F1E3', pace: 0.965, nerve: 0.97, greed: 0.65, swagger: 1.1 },
+  { tag: 'MIR', name: 'Mira Sol', number: '21', color: '#EC4899', stripe: '#F7F1E3', pace: 0.955, nerve: 1.0, greed: 0.35, swagger: 0.9 },
+  { tag: 'ORO', name: 'Oro Lindt', number: '33', color: '#22C55E', stripe: '#11151E', pace: 0.945, nerve: 0.95, greed: 0.55, swagger: 1.35 },
+  { tag: 'ZEP', name: 'Zeph Kade', number: '18', color: '#F97316', stripe: '#F7F1E3', pace: 0.935, nerve: 1.05, greed: 0.9, swagger: 1.0 },
+  { tag: 'TIT', name: 'Tito Marne', number: '44', color: '#E2E8F0', stripe: '#11151E', pace: 0.925, nerve: 0.93, greed: 0.25, swagger: 0.7 },
 ];
 
 export const PLAYER_TAG = 'SOL';

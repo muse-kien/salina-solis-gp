@@ -8,9 +8,16 @@
 wedge racers tear across volcanic-asphalt causeways suspended over turquoise,
 coral and amber brine terraces: 5 circuits (including the Night Salt Flats
 night race, with headlights, stars and a low moon), 4 selectable solar cars,
-7 named AI rivals in an 8-car grid, drifting and heliostat strips that charge
-your Solar Boost, live broadcast HUD (position tower, lap/sector telemetry,
-minimap, RPM/speed/gear cluster), Solar Credits and a 15-step garage upgrade
+7 named AI rivals in an 8-car grid — each with a driving personality (Vex
+brakes last and boosts early, Oro swings across the whole road, Tito lifts
+early and hoards his capacitor) — drifting and heliostat strips that charge
+your Solar Boost, tyre smoke boiling off held drifts, speed streaks and a
+gold edge-glow while the boost burns, a living circuit (crowded grandstand
+opposite the finish line, a photovoltaic farm, wind turbines turning over
+the salt, flags snapping along the start straight), a purple FASTEST LAP
+callout, live broadcast HUD (position tower with ▲/▼ trend arrows,
+lap/sector telemetry, minimap with the current sector lit in gold,
+RPM/speed/gear cluster), Solar Credits and a 15-step garage upgrade
 tree, plus a 5-race championship standings table (10-8-6-5-4-3-2-1 points)
 — all procedural, no assets, no network.
 

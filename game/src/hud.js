@@ -7,6 +7,7 @@
 import {
   BOOST_GOLD, HUD_ALERT, HUD_BORDER, HUD_GOOD, HUD_MUTED, HUD_SURFACE, HUD_TEXT,
 } from './palette.js';
+import { createSeededRandom } from './random.js';
 import { classification, formatRaceTime, gapToAhead, ordinal, totalCredits } from './race.js';
 import { gearForSpeed, rpmForSpeed, speedKmh } from './physics.js';
 import { PHASE_COUNTDOWN, PHASE_FINISHED, PHASE_RACING } from './race.js';
@@ -61,7 +62,15 @@ function drawStandings(ctx, race) {
     ctx.fillRect(24, y - 10, 9, 9);
     ctx.fillStyle = HUD_TEXT;
     ctx.textAlign = 'left';
-    ctx.fillText(`${racer.position} ${racer.tag}`, 40, y);
+    const tagLabel = `${racer.position} ${racer.tag}`;
+    ctx.fillText(tagLabel, 40, y);
+    // Trend arrow: places gained (green ▲) or lost (red ▼) over the last
+    // trend snapshot (~1 s), so the tower tells the race's story at a glance.
+    if (racer.trend) {
+      const tagW = ctx.measureText(tagLabel).width;
+      ctx.fillStyle = racer.trend > 0 ? HUD_GOOD : HUD_ALERT;
+      ctx.fillText(racer.trend > 0 ? '▲' : '▼', 44 + tagW, y);
+    }
     ctx.fillStyle = HUD_MUTED;
     ctx.textAlign = 'right';
     const gap = racer.position === 1 ? 'LEADER' : `+${gapToAhead(race, racer).toFixed(2)}s`;
@@ -133,6 +142,19 @@ export function drawMinimap(ctx, race, x, y, w, h) {
   ctx.lineJoin = 'round';
   ctx.stroke();
   ctx.strokeStyle = '#8E9BB3';
+  ctx.lineWidth = 2.4;
+  ctx.stroke();
+  // The player's current sector lit in gold over the ribbon.
+  const sector = race.player.sector ?? 0;
+  const segFrom = Math.floor((sector / 3) * geometry.count);
+  const segTo = Math.floor(((sector + 1) / 3) * geometry.count);
+  ctx.beginPath();
+  for (let i = segFrom; i <= segTo; i += 1) {
+    const [mx, my] = toMap(geometry.points[i % geometry.count][0], geometry.points[i % geometry.count][1]);
+    if (i === segFrom) ctx.moveTo(mx, my);
+    else ctx.lineTo(mx, my);
+  }
+  ctx.strokeStyle = BOOST_GOLD;
   ctx.lineWidth = 2.4;
   ctx.stroke();
   // Boost strips in gold.
@@ -250,6 +272,58 @@ export function drawHud(ctx, race, viewW, viewH, soundOn, champRound = 0) {
     ctx.textAlign = 'center';
     ctx.fillText('OFF TRACK — SALT DRAG', viewW / 2, 116);
   }
+}
+
+// Fixed streak layout for the boost overlay, generated once from a seeded
+// stream: angle and radius per streak, identical on every machine.
+const BOOST_STREAKS = (() => {
+  const random = createSeededRandom(20261203);
+  const streaks = [];
+  for (let i = 0; i < 30; i += 1) {
+    streaks.push({ angle: random() * Math.PI * 2, radius: 0.32 + random() * 0.5, len: 26 + random() * 46, phase: random() });
+  }
+  return streaks;
+})();
+
+/**
+ * Screen-space Solar Boost spectacle: radial speed streaks streaming past
+ * the camera and a warm gold edge glow while the player's boost burns.
+ * A pure function of the race clock — no state, no host randomness.
+ */
+export function drawBoostFx(ctx, race, viewW, viewH) {
+  const car = race.player.car;
+  if (car.boostActive <= 0 || race.phase !== PHASE_RACING) return;
+  const cx = viewW / 2;
+  const cy = viewH / 2;
+  const maxR = Math.hypot(cx, cy);
+  ctx.save();
+  ctx.strokeStyle = '#FFE066';
+  ctx.lineCap = 'round';
+  for (const streak of BOOST_STREAKS) {
+    // Each streak cycles outward; its phase offset keeps them desynced.
+    const cycle = (race.time * 1.7 + streak.phase) % 1;
+    const r = (streak.radius + cycle * 0.55) * maxR;
+    const alpha = Math.sin(cycle * Math.PI) * 0.34;
+    if (alpha <= 0.02) continue;
+    const dx = Math.cos(streak.angle);
+    const dy = Math.sin(streak.angle);
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(cx + dx * r, cy + dy * r);
+    ctx.lineTo(cx + dx * (r + streak.len * (0.5 + cycle)), cy + dy * (r + streak.len * (0.5 + cycle)));
+    ctx.stroke();
+  }
+  ctx.restore();
+  // Gold edge glow, layered strokes (no shadow blur) breathing with time.
+  ctx.save();
+  const pulse = 0.1 + 0.05 * Math.sin(race.time * 9);
+  for (let i = 0; i < 3; i += 1) {
+    ctx.strokeStyle = `rgba(255, 183, 3, ${pulse - i * 0.03})`;
+    ctx.lineWidth = 5 + i * 7;
+    ctx.strokeRect(0, 0, viewW, viewH);
+  }
+  ctx.restore();
 }
 
 /** The 5-pod start light bar for the countdown screen. */

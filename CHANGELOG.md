@@ -1,5 +1,41 @@
 # CHANGELOG — Salina Solis GP
 
+## v5 (2026-12-03, unsubmitted — feature upgrade on the QC-passed v4, parent submits)
+
+- **Rival personalities.** Each of the seven AI rivals now carries a
+  driving personality the AI reads every step: `nerve` scales the
+  corner-speed budget (Vex brakes last at 1.07x, Tito lifts early at
+  0.93x), `greed` sets the Solar Boost fire threshold (~35% meter for
+  Zeph, ~55% for Tito) and re-fire cooldown, and `swagger` scales how
+  wide and how fast the personal lane wanders (Oro uses the whole road,
+  Vex barely moves). Personalities are constants on the driver records —
+  the seeded simulation still replays exactly (new fingerprint
+  `ede5fdc8`), and all 14 determinism checks pass.
+- **A living circuit.** Every circuit gains a crowded main grandstand
+  opposite the finish line (terraced seats, 240 seeded crowd dots, roof
+  banner), a photovoltaic farm on a salt dike, three wind turbines whose
+  rotors turn over the salt, and seven flags snapping along the start
+  straight. Static dressing is baked into the track layer; turbines and
+  flags are a dynamic layer that is a pure function of the race clock,
+  so screenshot scenes stay deterministic.
+- **Boost and drift spectacle.** Held drifts now boil pale tyre smoke
+  off the rear axle (a new particle kind, distinct from warm salt dust),
+  boost flames burn denser, and while the player's Solar Boost fires the
+  screen itself answers: radial speed streaks stream past the camera and
+  a gold edge-glow breathes around the frame.
+- **The HUD tells the race's story.** The standings tower gains ▲/▼
+  trend arrows (places gained/lost over a 1-second snapshot taken in
+  the simulation, bookkeeping only — it never feeds back), the minimap
+  lights the player's current sector in gold over the ribbon, and a
+  purple FASTEST LAP callout (with its own sound cue) fires when the
+  player's completed lap is the best of the race so far.
+- **Screenshots re-rendered** from the upgraded game (seed 7, headless
+  Chrome, 0 console errors): cover shows turbines, flags and the gold
+  minimap sector mid-boost; the night grid shot frames the crowded
+  grandstand under the moon; results is still a genuine pro-pilot win
+  (1ST + GOLD + NEW TRACK RECORD, standings totalling 156). Dossier
+  regenerates byte-identically (785,972 B).
+
 ## v4 (2026-12-03, unsubmitted — 5-round QC pass on v3, parent submits)
 
 - **Lap farming closed.** A line crossing now counts only after more than

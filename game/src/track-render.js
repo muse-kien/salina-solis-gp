@@ -205,9 +205,78 @@ function drawPitLane(ctx, geometry) {
   ctx.restore();
 }
 
+/** The main grandstand opposite the finish line: terraced seats, a seeded crowd and a roof banner. */
+function drawGrandstand(ctx, geometry, random) {
+  const half = geometry.circuit.roadWidth / 2;
+  const spot = pointAtFraction(geometry, 0.035, half + 138);
+  ctx.save();
+  ctx.translate(spot.x, spot.y);
+  ctx.rotate(spot.heading);
+  // Terrace block and seat rows.
+  ctx.fillStyle = '#39424F';
+  ctx.fillRect(-95, -34, 190, 68);
+  const seatColors = ['#E6482E', '#F7F1E3', '#2563EB', '#FFB703', '#1CA7A1'];
+  for (let row = 0; row < 5; row += 1) {
+    ctx.fillStyle = row % 2 === 0 ? '#2A3140' : '#323B4B';
+    ctx.fillRect(-90 + row * 3, -28 + row * 12, 180 - row * 6, 10);
+  }
+  // The crowd: seeded dots in livery colours, denser in the middle rows.
+  for (let i = 0; i < 240; i += 1) {
+    const row = Math.floor(random() * 5);
+    const x = -86 + row * 3 + random() * (172 - row * 6);
+    const y = -26 + row * 12 + random() * 8;
+    ctx.fillStyle = seatColors[Math.floor(random() * seatColors.length)];
+    ctx.beginPath();
+    ctx.arc(x, y, 2.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Roof on four posts, with the championship banner.
+  ctx.fillStyle = '#11151E';
+  for (const px of [-88, -30, 30, 88]) ctx.fillRect(px - 2, -52, 4, 20);
+  ctx.fillStyle = '#0F131C';
+  ctx.fillRect(-100, -64, 200, 13);
+  ctx.fillStyle = BOOST_GOLD;
+  ctx.font = '700 10.5px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('SALINA SOLIS GRAND PRIX', 0, -54);
+  ctx.restore();
+}
+
+/** A photovoltaic farm on a salt dike: rows of tilted dark panels with a sun glint. */
+function drawSolarFarm(ctx, geometry, random) {
+  const half = geometry.circuit.roadWidth / 2;
+  const spot = pointAtFraction(geometry, 0.45, -(half + 205));
+  ctx.save();
+  ctx.translate(spot.x, spot.y);
+  ctx.rotate(spot.heading);
+  ctx.fillStyle = SALT_DIKE;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 150, 92, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 6; col += 1) {
+      const x = -118 + col * 47;
+      const y = -52 + row * 48;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(-0.16);
+      ctx.fillStyle = '#16283F';
+      ctx.fillRect(-19, -13, 38, 26);
+      ctx.strokeStyle = '#3D5A80';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(-19, -13, 38, 26);
+      ctx.fillStyle = 'rgba(190, 225, 255, 0.5)';
+      ctx.fillRect(-19, -13, 12 + random() * 8, 26);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
 /**
  * Bake the static world for a circuit onto an offscreen canvas sized to the
- * track bounds plus padding. Returns the canvas and its world offset.
+ * track bounds plus padding. Returns the canvas, its world offset, and the
+ * animated-scenery spots (turbine hubs, flag poles) for the dynamic layer.
  */
 export function bakeTrackLayer(geometry, seed) {
   const { bounds } = geometry;
@@ -337,7 +406,102 @@ export function bakeTrackLayer(geometry, seed) {
   drawGridSlots(ctx, geometry);
   drawBrakingBoards(ctx, geometry);
   drawPitLane(ctx, geometry);
-  return { canvas, ox, oy };
+  drawGrandstand(ctx, geometry, random);
+  drawSolarFarm(ctx, geometry, random);
+
+  // Animated scenery spots for the dynamic layer: three wind turbines on
+  // the open salt and a run of flags along the start straight. Positions
+  // are pure functions of the geometry, so every bake agrees.
+  const scenery = [];
+  const turbineSpots = [
+    { fraction: 0.18, offset: circuit.roadWidth / 2 + 185 },
+    { fraction: 0.55, offset: -(circuit.roadWidth / 2 + 205) },
+    { fraction: 0.84, offset: circuit.roadWidth / 2 + 165 },
+  ];
+  turbineSpots.forEach((s, i) => {
+    const spot = pointAtFraction(geometry, s.fraction, s.offset);
+    scenery.push({ kind: 'turbine', x: spot.x, y: spot.y, phase: i * 2.1 });
+  });
+  for (let i = 0; i < 7; i += 1) {
+    const side = i % 2 === 0 ? 1 : -1;
+    const spot = pointAtFraction(geometry, 0.9 + i * 0.015, side * (circuit.roadWidth / 2 + 22));
+    scenery.push({ kind: 'flag', x: spot.x, y: spot.y, heading: spot.heading, phase: i * 0.9, gold: i % 2 === 0 });
+  }
+  return { canvas, ox, oy, scenery };
+}
+
+/**
+ * The animated scenery layer: wind-turbine rotors turning over the salt
+ * and start-straight flags snapping in the desert wind. A pure function of
+ * the race clock, so screenshot scenes stay deterministic.
+ */
+export function drawDynamicScenery(ctx, scenery, time, night) {
+  if (!scenery) return;
+  const steel = night ? '#5B6B82' : '#CBD5E1';
+  const steelDark = night ? '#39445A' : '#94A3B8';
+  ctx.save();
+  for (const item of scenery) {
+    if (item.kind === 'turbine') {
+      // Mast (drawn leaning into its shadow) and a three-blade rotor.
+      ctx.strokeStyle = steelDark;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(item.x + 5, item.y + 7);
+      ctx.lineTo(item.x + 5, item.y - 78);
+      ctx.stroke();
+      ctx.strokeStyle = steel;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(item.x, item.y);
+      ctx.lineTo(item.x, item.y - 84);
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(item.x, item.y - 84);
+      ctx.rotate(time * 0.8 + item.phase);
+      ctx.fillStyle = steel;
+      for (let b = 0; b < 3; b += 1) {
+        ctx.save();
+        ctx.rotate((b / 3) * Math.PI * 2);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(44, -4.5);
+        ctx.lineTo(44, 4.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+      ctx.fillStyle = steelDark;
+      ctx.beginPath();
+      ctx.arc(item.x, item.y - 84, 5, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Flag pole with a cloth streaming back down the straight, waving.
+      ctx.strokeStyle = steelDark;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(item.x, item.y);
+      ctx.lineTo(item.x, item.y - 46);
+      ctx.stroke();
+      const bx = Math.cos(item.heading);
+      const by = Math.sin(item.heading);
+      const wave = Math.sin(time * 3.2 + item.phase) * 5;
+      const wave2 = Math.sin(time * 3.2 + item.phase + 0.8) * 7;
+      ctx.fillStyle = item.gold ? BOOST_GOLD : '#F7F1E3';
+      if (night) ctx.globalAlpha = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(item.x, item.y - 46);
+      ctx.lineTo(item.x - bx * 17, item.y - 46 - by * 17 + wave);
+      ctx.lineTo(item.x - bx * 32, item.y - 40 - by * 32 + wave2);
+      ctx.lineTo(item.x - bx * 32, item.y - 28 - by * 32 + wave2);
+      ctx.lineTo(item.x - bx * 17, item.y - 30 - by * 17 + wave);
+      ctx.lineTo(item.x, item.y - 30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.restore();
 }
 
 /** Animated golden chevrons on the inlaid solar boost strips. */

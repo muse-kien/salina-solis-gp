@@ -14,10 +14,10 @@ import { createSeededRandom } from './random.js';
 import { NIGHT_OUTER } from './palette.js';
 import { createParticleSystem, spawnParticles, stepParticles, drawParticles } from './particles.js';
 import {
-  bakeTrackLayer, drawBoostStrips, drawCallouts, drawCar, drawFinishGantry,
+  bakeTrackLayer, drawBoostStrips, drawCallouts, drawCar, drawDynamicScenery, drawFinishGantry,
   drawHeadlights, drawRivalTag, drawSkidMarks,
 } from './track-render.js';
-import { drawCountdownLights, drawHud } from './hud.js';
+import { drawBoostFx, drawCountdownLights, drawHud } from './hud.js';
 import { drawMenuScreen, drawResultsScreen } from './screens.js';
 import { stageShot, parseShotQuery, STAGED_CHAMPIONSHIP_ROUNDS } from './shots.js';
 import { forwardSpeed } from './physics.js';
@@ -119,7 +119,14 @@ function emitParticles(dt) {
   for (const racer of race.racers) {
     const car = racer.car;
     if (car.boostActive > 0) {
-      spawnParticles(particles, 'flame', car.x - Math.cos(car.heading) * 26, car.y - Math.sin(car.heading) * 26, car.heading, 2, 1);
+      spawnParticles(particles, 'flame', car.x - Math.cos(car.heading) * 26, car.y - Math.sin(car.heading) * 26, car.heading, 3, 1.15);
+    }
+    if (car.drifting && car.speed > 90) {
+      // Tyre smoke boiling off the rear axle — the visible signature of a
+      // held drift, distinct from the warm salt dust of running wide.
+      if (particles.random() < 0.85) {
+        spawnParticles(particles, 'smoke', car.x - Math.cos(car.heading) * 16, car.y - Math.sin(car.heading) * 16, car.heading, 1, 0.9);
+      }
     }
     if ((car.drifting && car.speed > 60) || car.offTrack) {
       if (particles.random() < 0.75) {
@@ -144,6 +151,7 @@ function drawWorld() {
   ctx.scale(camera.zoom, camera.zoom);
   ctx.translate(-camera.x, -camera.y);
   ctx.drawImage(baked.canvas, -baked.ox, -baked.oy);
+  drawDynamicScenery(ctx, baked.scenery, race.time, race.circuit.night);
   drawBoostStrips(ctx, race.geometry, race.time);
   drawSkidMarks(ctx, race.racers);
   drawParticles(ctx, particles);
@@ -170,6 +178,7 @@ function playRaceEvents() {
     else if (event.type === 'boost') sound.boost();
     else if (event.type === 'wall') sound.wall(event.strength);
     else if (event.type === 'lap') sound.lapChime();
+    else if (event.type === 'fastestLap') { sound.lapChime(); sound.boost(); }
     else if (event.type === 'finalLap') sound.finalLap();
     else if (event.type === 'playerFinish') recordResults();
   }
@@ -357,6 +366,7 @@ function draw() {
     drawHud(ctx, race, VIEW_W, VIEW_H, save.soundOn, champRoundForHud(false));
     drawResultsScreen(ctx, VIEW_W, VIEW_H, race, save, input, resultsIsRecord);
   } else {
+    drawBoostFx(ctx, race, VIEW_W, VIEW_H);
     drawHud(ctx, race, VIEW_W, VIEW_H, save.soundOn, champRoundForHud(true));
     // Countdown lights during the countdown and for a beat after GO, so
     // the green GO! state of the lights card is actually seen (it used

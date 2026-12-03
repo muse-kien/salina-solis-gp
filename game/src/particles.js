@@ -18,8 +18,8 @@ export function spawnParticles(system, kind, x, y, heading, count, strength = 1)
     if (system.items.length >= MAX_PARTICLES) return;
     const spread = randomRange(system.random, -0.9, 0.9);
     const back = heading + Math.PI + spread;
-    const speedBase = kind === 'flame' ? 190 : kind === 'spark' ? 150 : 46;
-    const lifeBase = kind === 'flame' ? 0.3 : kind === 'spark' ? 0.8 : 0.9;
+    const speedBase = kind === 'flame' ? 190 : kind === 'spark' ? 150 : kind === 'smoke' ? 26 : 46;
+    const lifeBase = kind === 'flame' ? 0.3 : kind === 'spark' ? 0.8 : kind === 'smoke' ? 1.15 : 0.9;
     system.items.push({
       kind,
       x, y,
@@ -27,7 +27,7 @@ export function spawnParticles(system, kind, x, y, heading, count, strength = 1)
       vy: Math.sin(back) * speedBase * strength * randomRange(system.random, 0.5, 1.15),
       life: lifeBase * randomRange(system.random, 0.6, 1.25),
       maxLife: lifeBase,
-      size: randomRange(system.random, 2.5, kind === 'dust' ? 7 : 4.5),
+      size: randomRange(system.random, 2.5, kind === 'dust' ? 7 : kind === 'smoke' ? 9 : 4.5),
     });
   }
 }
@@ -43,18 +43,23 @@ export function stepParticles(system, dt) {
     }
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    const drag = p.kind === 'dust' ? 2.2 : 0.7;
+    const drag = p.kind === 'dust' ? 2.2 : p.kind === 'smoke' ? 1.5 : 0.7;
     p.vx *= Math.max(0, 1 - drag * dt);
     p.vy *= Math.max(0, 1 - drag * dt);
     if (p.kind === 'spark') p.vy += 190 * dt;
   }
 }
 
-/** Draw the pool in world space. Dust is warm salt, flames gold-white, sparks green-gold. */
+/** Draw the pool in world space. Dust is warm salt, flames gold-white, sparks green-gold, drift smoke pale grey and swelling as it fades. */
 export function drawParticles(ctx, system) {
   for (const p of system.items) {
     const fade = Math.max(0, p.life / p.maxLife);
-    if (p.kind === 'dust') {
+    if (p.kind === 'smoke') {
+      ctx.fillStyle = `rgba(226, 232, 240, ${0.34 * fade})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * (2.3 - fade * 1.1), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (p.kind === 'dust') {
       ctx.fillStyle = `rgba(217, 190, 150, ${0.4 * fade})`;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size * (1.6 - fade * 0.6), 0, Math.PI * 2);

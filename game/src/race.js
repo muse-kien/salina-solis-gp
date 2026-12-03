@@ -160,6 +160,14 @@ export function createRace(circuit, seed = 7, carIndex = 0, upgrades = {}) {
       laneSpeed: 0.05 + random() * 0.08,
       boostCooldown: 2 + random() * 4,
       pace: driver.pace ?? 1,
+      // Driving personality for the AI (neutral defaults for the player).
+      nerve: driver.nerve ?? 1,
+      greed: driver.greed ?? 0.4,
+      swagger: driver.swagger ?? 1,
+      // Position one trend-snapshot ago and the places gained/lost since,
+      // for the standings tower's trend arrows.
+      positionSnapshot: slot + 1,
+      trend: 0,
       progress: -back,
       lastFraction: geometry.distances[spot.index] / geometry.length,
       lineProgress: -Infinity,
@@ -200,6 +208,7 @@ export function createRace(circuit, seed = 7, carIndex = 0, upgrades = {}) {
     credits: { finish: 0, fastestLap: 0, skill: 0 },
     overtakeCount: 0,
     bestPlayerPosition: 5,
+    trendClock: 0,
     driftScore: 0,
     playerBestSector: [Infinity, Infinity, Infinity],
     finishedAt: 0,
@@ -235,6 +244,13 @@ function completeLap(race, racer) {
     const lapTime = race.raceTime - racer.lapStart;
     racer.lastLap = lapTime;
     if (lapTime < racer.bestLap) racer.bestLap = lapTime;
+    // A purple FASTEST LAP moment: the player's completed lap is the best
+    // of the whole race so far (strictly faster than every rival's best).
+    if (racer.isPlayer && lapTime === racer.bestLap
+      && race.racers.every((other) => other === racer || other.bestLap > lapTime)) {
+      addCallout(race, 'FASTEST LAP', racer.car.x, racer.car.y - 44, '#C084FC');
+      race.events.push({ type: 'fastestLap' });
+    }
   }
   racer.lapStart = race.raceTime;
   racer.lap += 1;
@@ -438,6 +454,17 @@ export function stepRace(race, playerInput, dt) {
     }
   }
   updatePositions(race);
+  // Trend snapshot once a second: places gained/lost since the last
+  // snapshot drive the standings tower's ▲/▼ arrows. Bookkeeping only —
+  // it never feeds back into the simulation.
+  race.trendClock += dt;
+  if (race.trendClock >= 1) {
+    race.trendClock = 0;
+    for (const racer of race.racers) {
+      racer.trend = racer.positionSnapshot - racer.position;
+      racer.positionSnapshot = racer.position;
+    }
+  }
   if (race.player.finished && race.phase === PHASE_RACING) {
     race.phase = PHASE_FINISHED;
     race.finishedAt = race.raceTime;
