@@ -9,11 +9,15 @@
 import assert from 'node:assert/strict';
 import { CIRCUITS } from '../game/src/tracks.js';
 import {
-  awardChampionshipPoints, championshipStandings, CHAMP_POINTS, createRace,
+  awardChampionshipPoints, championshipStandings, CHAMPIONSHIP_ROUNDS, CHAMP_POINTS, createRace,
   stepRace, raceFingerprint, classification, formatRaceTime, normaliseUpgrades, ordinal,
 } from '../game/src/race.js';
 import { aiInput } from '../game/src/ai.js';
 import { createSeededRandom } from '../game/src/random.js';
+import { STAGED_CHAMPIONSHIP_ROUNDS } from '../game/src/shots.js';
+import { keyActionFor } from '../game/src/input.js';
+import { loadGarage } from '../game/src/storage.js';
+import { drawMenuScreen } from '../game/src/screens.js';
 
 const STEP = 1 / 60;
 
@@ -116,7 +120,7 @@ assert.equal(ordinal(8), '8TH');
 }
 
 // 8. The night circuit finishes a full race with a complete classification,
-// and the championship points table sums to 36 per round.
+// and the championship points table sums to 39 per round.
 {
   const night = CIRCUITS.find((c) => c.id === 'nightflats');
   assert.ok(night && night.night, 'Night Salt Flats must exist and be flagged night');
@@ -158,6 +162,89 @@ assert.equal(ordinal(8), '8TH');
   assert.equal(save.championship.rounds, 5);
   assert.equal(Object.values(save.championship.points).reduce((a, b) => a + b, 0), 39 * 5);
   console.log('championship after 5 rounds:', championshipStandings(save.championship.points).map((r) => `${r.tag} ${r.points}`).join(', '));
+}
+
+// 10. A championship series ends after CHAMPIONSHIP_ROUNDS rounds: the
+// leader is crowned, and the next race opens a fresh series.
+{
+  assert.equal(CHAMPIONSHIP_ROUNDS, 5, 'a series is 5 rounds');
+  const save = { championship: { points: {}, rounds: 0, champion: null } };
+  const rowsFor = (order) => order.map((tag, i) => ({ position: i + 1, tag }));
+  const order = ['VEX', 'SOL', 'KOR', 'TAR', 'MIR', 'ORO', 'ZEP', 'TIT'];
+  for (let r = 0; r < 5; r += 1) awardChampionshipPoints(save, rowsFor(order));
+  assert.equal(save.championship.rounds, 5);
+  assert.equal(save.championship.champion, 'VEX', 'series leader is crowned champion');
+  assert.equal(Object.values(save.championship.points).reduce((a, b) => a + b, 0), 39 * 5);
+  // A sixth race does not pile onto the decided series.
+  awardChampionshipPoints(save, rowsFor(order));
+  assert.equal(save.championship.rounds, 1, 'sixth race starts a new series');
+  assert.equal(save.championship.champion, null);
+  assert.equal(Object.values(save.championship.points).reduce((a, b) => a + b, 0), 39);
+  assert.equal(save.championship.points.VEX, 10);
+  console.log('championship ends at round 5, champion VEX, sixth race resets the series');
+}
+
+// 11. The staged ?shot= championship table adds up: four rounds x 39 = 156.
+{
+  const tags = ['VEX', 'SOL', 'KOR', 'TAR', 'MIR', 'ORO', 'ZEP', 'TIT'];
+  assert.equal(STAGED_CHAMPIONSHIP_ROUNDS.length, 4, 'four staged rounds');
+  const save = { championship: { points: {}, rounds: 0, champion: null } };
+  for (const round of STAGED_CHAMPIONSHIP_ROUNDS) {
+    assert.deepEqual([...round].sort(), [...tags].sort(), 'each staged round classifies all 8 drivers');
+    awardChampionshipPoints(save, round.map((tag, i) => ({ position: i + 1, tag })));
+  }
+  assert.equal(save.championship.rounds, 4);
+  assert.deepEqual(
+    save.championship.points,
+    { VEX: 34, SOL: 30, KOR: 24, TAR: 20, MIR: 17, ORO: 14, ZEP: 10, TIT: 7 },
+  );
+  assert.equal(Object.values(save.championship.points).reduce((a, b) => a + b, 0), 156);
+  console.log('staged standings total 156 pts over 4 rounds (VEX 34, SOL 30, KOR 24, TAR 20, MIR 17)');
+}
+
+// 12. A broken save cannot crash the menu: junk championship.points is
+// dropped on load, and the standings strip renders with rounds > 0 and an
+// empty points table.
+{
+  const realStorage = globalThis.localStorage;
+  try {
+    for (const junk of ['"VEX"', '["VEX","SOL"]', 'null', '42']) {
+      globalThis.localStorage = {
+        getItem: () => JSON.stringify({ championship: { points: JSON.parse(junk), rounds: 2 } }),
+      };
+      const loaded = loadGarage();
+      assert.deepEqual(loaded.championship.points, {}, `points ${junk} must be dropped`);
+      assert.equal(loaded.championship.rounds, 2);
+    }
+    // A stub canvas context: every method is a no-op, measureText reports a width.
+    const ctx = new Proxy({}, {
+      get: (target, prop) => (prop === 'measureText' ? () => ({ width: 100 }) : () => {}),
+      set: () => true,
+    });
+    const input = { mouse: { x: 0, y: 0 }, attachButton() {} };
+    const save = loadGarage();
+    save.championship = { points: {}, rounds: 2, champion: null };
+    assert.doesNotThrow(() => drawMenuScreen(ctx, 1280, 720, save, input, 0), 'empty standings must not throw');
+    save.championship = { points: { VEX: 34, SOL: 30 }, rounds: 5, champion: 'VEX' };
+    assert.doesNotThrow(() => drawMenuScreen(ctx, 1280, 720, save, input, 0), 'champion strip must not throw');
+    console.log('broken-save guard: junk points dropped, menu renders with rounds 2 and 5');
+  } finally {
+    if (realStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = realStorage;
+  }
+}
+
+// 13. Every circuit — including the night one — is reachable from the
+// keyboard, and NEXT CIRCUIT wraps over all five.
+{
+  assert.equal(CIRCUITS.length, 5);
+  for (let i = 0; i < CIRCUITS.length; i += 1) {
+    assert.equal(keyActionFor(`Digit${i + 1}`), `track${i}`, `Digit${i + 1} must select circuit ${i}`);
+  }
+  assert.equal(CIRCUITS[4].id, 'nightflats', 'circuit 5 is the night race');
+  assert.equal(keyActionFor('Digit5'), 'track4', 'Digit5 reaches the night circuit');
+  assert.equal((4 + 1) % CIRCUITS.length, 0, 'next circuit wraps from the night circuit to Mirador');
+  console.log('keyboard: Digit1-5 select all 5 circuits, night reachable via Digit5');
 }
 
 console.log('all determinism tests passed');

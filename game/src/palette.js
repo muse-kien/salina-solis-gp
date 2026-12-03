@@ -24,7 +24,10 @@ export const SUN_SHADOW = 'rgba(17, 21, 30, 0.34)';
 export const NIGHT_ACCENT = '#7DD3FC';
 export const NIGHT_GROUND = '#151A26';
 export const NIGHT_OVERLAY = 'rgba(8, 11, 22, 0.52)';
-export const HEADLIGHT = 'rgba(255, 233, 168, 0.16)';
+// Out-of-bounds fill for night races: NIGHT_GROUND seen through the dusk
+// overlay composites to this, so the world edge has no visible seam.
+export const NIGHT_OUTER = '#0E121E';
+export const HEADLIGHT = 'rgba(255, 233, 168, 0.26)';
 
 export const HUD_SURFACE = 'rgba(15, 19, 28, 0.90)';
 export const HUD_BORDER = '#2E3748';

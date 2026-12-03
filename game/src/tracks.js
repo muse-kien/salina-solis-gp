@@ -79,9 +79,14 @@ export const CIRCUITS = [
     accent: NIGHT_ACCENT,
     boostZones: [0.25, 0.7],
     night: true,
+    // Its own layout, not a Caldera re-skin: the south straight dips inland
+    // and the north straight drops — two corners Caldera does not have.
+    // (Measured while tuning: deeper dips, or moving the west/tail points,
+    // trap the AI in the east hairpins — winner 7:12 vs 3:52 baseline — so
+    // the tail keeps its v2 line and the difference lives in the middle.)
     points: [
-      [400, 1000], [760, 1080], [1120, 1020], [1460, 1080], [1680, 860],
-      [1560, 600], [1700, 360], [1400, 220], [1060, 340], [780, 220],
+      [400, 1000], [760, 1080], [1130, 970], [1460, 1080], [1680, 860],
+      [1560, 600], [1700, 360], [1400, 220], [1060, 340], [700, 330],
       [500, 300], [300, 520], [440, 760], [280, 940],
     ],
   },

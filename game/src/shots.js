@@ -5,7 +5,8 @@
 //   cover   — lap 2 on Mirador Causeway, player boosting through an overtake
 //             toward the checkered SALINA SOLIS // FINISH gantry at 248 KM/H
 //   garage  — the title / garage / circuit-select menu over the attract race
-//   grid    — lights-out countdown on Heliostat Hairpins, all 8 cars staged
+//   grid    — lights-out countdown on Night Salt Flats, all 8 cars staged
+//             under the stars with headlights on and the moon over the salt
 //   results — the checkered-finish results card on Brine Viaduct Ring
 
 import { CIRCUITS } from './tracks.js';
@@ -18,6 +19,20 @@ export const SHOT_COVER = 'cover';
 export const SHOT_GARAGE = 'garage';
 export const SHOT_GRID = 'grid';
 export const SHOT_RESULTS = 'results';
+
+/**
+ * The staged championship behind the ?shot= scenes: four finished rounds,
+ * each a full 1-8 classification, so the table adds up to exactly 4 x 39 =
+ * 156 points — VEX 34, SOL 30, KOR 24, TAR 20, MIR 17, ORO 14, ZEP 10,
+ * TIT 7. main.js awards these through awardChampionshipPoints, the same
+ * function a real series uses, instead of hardcoding a points table.
+ */
+export const STAGED_CHAMPIONSHIP_ROUNDS = [
+  ['VEX', 'SOL', 'KOR', 'TAR', 'MIR', 'ORO', 'ZEP', 'TIT'],
+  ['VEX', 'KOR', 'SOL', 'ORO', 'ZEP', 'TAR', 'MIR', 'TIT'],
+  ['TAR', 'VEX', 'SOL', 'KOR', 'TIT', 'MIR', 'ORO', 'ZEP'],
+  ['SOL', 'MIR', 'VEX', 'KOR', 'ORO', 'ZEP', 'TAR', 'TIT'],
+];
 
 const STEP = 1 / 60;
 
@@ -114,7 +129,9 @@ export function stageShot(name, seed) {
     return { mode: 'menu', race };
   }
   if (name === SHOT_GRID) {
-    const race = createRace(CIRCUITS[1], seed, 0, SHOWCASE_UPGRADES);
+    // Night Salt Flats: the countdown shows the night race — headlights,
+    // stars and the moon — in the screenshot gallery.
+    const race = createRace(CIRCUITS[4], seed, 0, SHOWCASE_UPGRADES);
     runSteps(race, Math.floor(1.15 / STEP));
     return { mode: 'race', race };
   }

@@ -225,11 +225,20 @@ function drawTelemetryCluster(ctx, race, viewW, viewH) {
   }
 }
 
-/** Draw the full racing HUD for the current race state. */
-export function drawHud(ctx, race, viewW, viewH, soundOn) {
+/** Draw the full racing HUD for the current race state. `champRound` is the
+ * series round being raced (0 when not in championship mode). */
+export function drawHud(ctx, race, viewW, viewH, soundOn, champRound = 0) {
   drawStandings(ctx, race);
   drawLapHeader(ctx, race, viewW);
   drawUtilityStrip(ctx, race, viewW, soundOn);
+  if (champRound > 0) {
+    // Series progress pill under the utility strip: the round in play.
+    hudCard(ctx, viewW - 196, 56, 182, 24);
+    ctx.fillStyle = BOOST_GOLD;
+    ctx.font = `700 11px ${MONO_FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`CHAMPIONSHIP · ROUND ${champRound}/5`, viewW - 105, 72);
+  }
   drawMinimap(ctx, race, 14, viewH - 158, 208, 144);
   drawTelemetryCluster(ctx, race, viewW, viewH);
   if (race.player.car.offTrack && race.phase === PHASE_RACING) {
@@ -265,6 +274,8 @@ export function drawCountdownLights(ctx, race, viewW) {
     ctx.font = `700 26px ${DISPLAY_FONT}`;
     ctx.fillText('GO!', viewW / 2, 152);
   } else {
-    ctx.fillText(`${race.circuit.name.toUpperCase()} · ${race.circuit.laps} LAPS · 8 RACERS${race.circuit.night ? ' · NIGHT' : ''}`, viewW / 2, 152);
+    // The "· NIGHT" suffix only when the circuit name does not already say it.
+    const nightSuffix = race.circuit.night && !race.circuit.name.toUpperCase().includes('NIGHT') ? ' · NIGHT' : '';
+    ctx.fillText(`${race.circuit.name.toUpperCase()} · ${race.circuit.laps} LAPS · 8 RACERS${nightSuffix}`, viewW / 2, 152);
   }
 }

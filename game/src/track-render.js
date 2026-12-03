@@ -273,8 +273,12 @@ export function bakeTrackLayer(geometry, seed) {
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
     }
-    const moonX = bounds.minX + 180;
-    const moonY = bounds.minY + 130;
+    // The moon sits low over the open salt south of the circuit, inside the
+    // grid camera's frame and clear of the HUD: at the countdown zoom it
+    // lands near screen (932, 647), between the minimap and the telemetry
+    // cluster, so the night grid shot shows it with the stars.
+    const moonX = bounds.minX + 376;
+    const moonY = bounds.maxY + 245;
     ctx.fillStyle = 'rgba(247, 241, 227, 0.16)';
     ctx.beginPath();
     ctx.arc(moonX, moonY, 64, 0, Math.PI * 2);
@@ -384,8 +388,8 @@ export function drawHeadlights(ctx, racers) {
   ctx.fillStyle = HEADLIGHT;
   for (const racer of racers) {
     const car = racer.car;
-    const reach = 150;
-    const spread = 46;
+    const reach = 185;
+    const spread = 52;
     const nx = Math.cos(car.heading);
     const ny = Math.sin(car.heading);
     const px = -ny;

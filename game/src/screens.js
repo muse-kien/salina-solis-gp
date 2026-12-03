@@ -4,7 +4,8 @@
 // system so mouse and keyboard drive the same actions.
 
 import {
-  BOOST_GOLD, HUD_ALERT, HUD_BORDER, HUD_GOOD, HUD_MUTED, HUD_TEXT, PLAYER_CARS,
+  BOOST_GOLD, HUD_ALERT, HUD_BORDER, HUD_GOOD, HUD_MUTED, HUD_TEXT, NIGHT_ACCENT,
+  PLAYER_CARS, PLAYER_TAG,
 } from './palette.js';
 import { CIRCUITS } from './tracks.js';
 import { buildTrackGeometry } from './track-geometry.js';
@@ -126,12 +127,15 @@ export function drawMenuScreen(ctx, viewW, viewH, save, input, time) {
   ctx.fillText('CHAMPIONSHIP (5)', panelX + 213, modeY + 19);
   input.attachButton(panelX + 26, modeY, 124, 30, 'modeSingle');
   input.attachButton(panelX + 152, modeY, 124, 30, 'modeChampionship');
-  // Circuit cards, 2 columns x 3 rows for the five circuits.
+  // Circuit cards, 2 columns x 3 rows for the five circuits. The row step
+  // and the car-bay offset share one gap so the bay never drifts onto the
+  // third row when the card height changes.
   const cardW = 254;
   const cardH = 96;
+  const CARD_GAP = 10;
   CIRCUITS.forEach((circuit, i) => {
     const cx = panelX + 26 + (i % 2) * (cardW + 12);
-    const cy = panelY + 148 + Math.floor(i / 2) * (cardH + 10);
+    const cy = panelY + 148 + Math.floor(i / 2) * (cardH + CARD_GAP);
     const selected = save.selectedTrack === i;
     ctx.fillStyle = selected ? 'rgba(255, 77, 46, 0.13)' : 'rgba(23, 30, 44, 0.9)';
     ctx.fillRect(cx, cy, cardW, cardH);
@@ -157,7 +161,7 @@ export function drawMenuScreen(ctx, viewW, viewH, save, input, time) {
     ctx.fillStyle = best ? BOOST_GOLD : HUD_MUTED;
     ctx.fillText(best ? `BEST ${formatRaceTime(best)}` : 'BEST --:--.--', cx + 122, cy + 62);
     if (circuit.night) {
-      ctx.fillStyle = '#7DD3FC';
+      ctx.fillStyle = NIGHT_ACCENT;
       ctx.font = "700 10.5px system-ui, sans-serif";
       ctx.fillText('NIGHT RACE', cx + 122, cy + 80);
     }
@@ -175,7 +179,7 @@ export function drawMenuScreen(ctx, viewW, viewH, save, input, time) {
     input.attachButton(cx, cy, cardW, cardH, `track${i}`);
   });
   // Car bay: rotating chassis preview, car tabs and upgrade tracks.
-  const bayY = panelY + 148 + 3 * (cardH + 8) + 8;
+  const bayY = panelY + 148 + 3 * (cardH + CARD_GAP) + 8;
   const bayH = 88;
   const chassis = PLAYER_CARS[save.selectedCar];
   const preview = {
@@ -243,14 +247,22 @@ export function drawMenuScreen(ctx, viewW, viewH, save, input, time) {
     }
   });
   // Championship standings strip: the series leader and the player's points.
+  // A broken save can carry rounds > 0 with an empty points table, so the
+  // leader row is guarded — no `leader.tag` on an empty standings list.
   {
     const standings = championshipStandings(save.championship?.points ?? {});
     const rounds = Number(save.championship?.rounds) || 0;
-    const you = standings.find((row) => row.tag === 'SOL');
+    const you = standings.find((row) => row.tag === PLAYER_TAG);
     const leader = standings[0];
-    const line = rounds === 0
-      ? 'CHAMPIONSHIP (5 RACES) — NO ROUNDS YET · SWITCH MODE TO RACE THE SERIES'
-      : `CHAMPIONSHIP · ${rounds} ROUND${rounds === 1 ? '' : 'S'} · LEADER ${leader.tag} ${leader.points} PTS · YOU ${you ? you.points : 0} PTS`;
+    const youPts = you ? you.points : 0;
+    let line;
+    if (rounds === 0 || !leader) {
+      line = 'CHAMPIONSHIP (5 RACES) — NO ROUNDS YET · SWITCH MODE TO RACE THE SERIES';
+    } else if (rounds >= 5) {
+      line = `CHAMPIONSHIP · CHAMPION ${leader.tag} ${leader.points} PTS · YOU ${youPts} PTS · NEXT RACE STARTS A NEW SERIES`;
+    } else {
+      line = `CHAMPIONSHIP · ${rounds}/5 ROUNDS · LEADER ${leader.tag} ${leader.points} PTS · YOU ${youPts} PTS`;
+    }
     ctx.fillStyle = HUD_MUTED;
     ctx.font = "600 11px system-ui, sans-serif";
     ctx.textAlign = 'left';
@@ -262,7 +274,7 @@ export function drawMenuScreen(ctx, viewW, viewH, save, input, time) {
   ctx.fillStyle = HUD_MUTED;
   ctx.font = "600 10.5px system-ui, sans-serif";
   ctx.textAlign = 'center';
-  ctx.fillText('WASD / ARROWS Drive · SHIFT Drift · SPACE Solar Boost · R Reset · M Sound', panelX + panelW / 2, ctaY + 66);
+  ctx.fillText('1-5 Select Circuit · WASD / ARROWS Drive · SHIFT Drift · SPACE Solar Boost · R Reset · M Sound', panelX + panelW / 2, ctaY + 66);
 }
 
 /** The results broadcast card: hero rank, classification, credits, upgrades. */
@@ -341,27 +353,34 @@ export function drawResultsScreen(ctx, viewW, viewH, race, save, input, isRecord
   ctx.font = `600 12px ${MONO_FONT}`;
   ctx.fillText(`BANK ${save.credits.toLocaleString('en-US')} SC`, x + 250, payY + 46);
   // Championship standings: cumulative points across the 5-race series.
+  // A finished series crowns its champion in the header line.
   const standY = payY + 66;
   ctx.fillStyle = HUD_MUTED;
   ctx.font = "600 10.5px system-ui, sans-serif";
   ctx.textAlign = 'left';
   const rounds = Number(save.championship?.rounds) || 0;
-  ctx.fillText(`CHAMPIONSHIP STANDINGS — ${rounds} ROUND${rounds === 1 ? '' : 'S'} · 10-8-6-5-4-3-2-1 PTS`, x + 34, standY);
   const standings = championshipStandings(save.championship?.points ?? {});
+  const champion = rounds >= 5 && standings.length > 0 ? standings[0] : null;
+  ctx.fillText(
+    champion
+      ? `CHAMPIONSHIP STANDINGS — 5/5 ROUNDS · CHAMPION ${champion.tag} ${champion.points} PTS`
+      : `CHAMPIONSHIP STANDINGS — ${rounds}/5 ROUNDS · 10-8-6-5-4-3-2-1 PTS`,
+    x + 34, standY,
+  );
   if (standings.length === 0) {
     ctx.fillStyle = HUD_MUTED;
     ctx.font = `600 12px ${MONO_FONT}`;
     ctx.fillText('NO ROUNDS YET — SWITCH TO CHAMPIONSHIP MODE TO SCORE SERIES POINTS', x + 34, standY + 22);
   } else {
     const shown = standings.slice(0, 5);
-    if (!shown.some((row) => row.tag === 'SOL') && standings.some((row) => row.tag === 'SOL')) {
-      shown.push(standings.find((row) => row.tag === 'SOL'));
+    if (!shown.some((row) => row.tag === PLAYER_TAG) && standings.some((row) => row.tag === PLAYER_TAG)) {
+      shown.push(standings.find((row) => row.tag === PLAYER_TAG));
     }
     ctx.font = `600 13px ${MONO_FONT}`;
     shown.forEach((row) => {
       const rank = standings.indexOf(row) + 1;
       const sy = standY + 22 + shown.indexOf(row) * 18;
-      if (row.tag === 'SOL') {
+      if (row.tag === PLAYER_TAG) {
         ctx.fillStyle = 'rgba(255, 77, 46, 0.25)';
         ctx.fillRect(x + 22, sy - 14, w - 44, 17);
       }

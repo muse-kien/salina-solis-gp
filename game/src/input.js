@@ -4,6 +4,26 @@
 // menu, garage and results buttons through a simple rectangle registry that
 // the renderer fills each frame.
 
+/**
+ * The one-shot action for a key code, if any. Pure (no window access) so
+ * tests can prove every circuit is reachable from the keyboard: Digit1..5
+ * pick the five circuits directly. Driving keys (arrows/WASD) keep working
+ * through `poll`.
+ */
+export function keyActionFor(code) {
+  if (code === 'Enter' || code === 'NumpadEnter') return 'confirm';
+  if (code === 'Escape') return 'back';
+  if (code === 'KeyR') return 'reset';
+  if (code === 'KeyM') return 'mute';
+  if (code === 'KeyP') return 'pause';
+  if (code === 'Space') return 'boostTap';
+  // No arrow-key track cycling: the arrows steer every frame in a race, so
+  // queuing one-shot track flags from them would leak stale steps into the
+  // menu. Digit1..5 select circuits directly instead.
+  if (/^Digit[1-9]$/.test(code)) return `track${Number(code.slice(5)) - 1}`;
+  return null;
+}
+
 /** Create the input state and attach its listeners to the window/canvas. */
 export function createInput(canvas) {
   const keys = new Set();
@@ -33,21 +53,13 @@ export function createInput(canvas) {
     },
   };
 
-  const flagFor = (code) => {
-    if (code === 'Enter' || code === 'NumpadEnter') return 'confirm';
-    if (code === 'Escape') return 'back';
-    if (code === 'KeyR') return 'reset';
-    if (code === 'KeyM') return 'mute';
-    if (code === 'KeyP') return 'pause';
-    return null;
-  };
+  const flagFor = (code) => keyActionFor(code);
 
   window.addEventListener('keydown', (event) => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) event.preventDefault();
     if (!event.repeat) {
       const flag = flagFor(event.code);
       if (flag) input.pressed.add(flag);
-      if (event.code === 'Space') input.pressed.add('boostTap');
     }
     keys.add(event.code);
   });

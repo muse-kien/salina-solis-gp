@@ -22,6 +22,14 @@ const BOOST_CHARGE_STRIP = 34;
 /** Championship points per finishing position: 10-8-6-5-4-3-2-1. */
 export const CHAMP_POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
 
+/** Rounds in one championship series; the series ends and crowns a champion. */
+export const CHAMPIONSHIP_ROUNDS = 5;
+
+/** Whether a value is a plain object (not null, not an array): a tag->points map. */
+export function isPointsMap(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 /** Clamp a garage upgrade level to a finite number in 0..5. */
 function clampUpgradeLevel(value) {
   const n = Number(value);
@@ -50,21 +58,34 @@ export function championshipStandings(points) {
 
 /**
  * Award championship points for a finished race into `save.championship`
- * ({ points: {tag: pts}, rounds }) and bump the round counter. Safe to call
- * with a save that has no championship record yet.
+ * ({ points: {tag: pts}, rounds, champion }) and bump the round counter.
+ * Safe to call with a save that has no championship record yet, and with a
+ * corrupt points value (a string or array is dropped, never spread into
+ * junk tags). A series is exactly CHAMPIONSHIP_ROUNDS rounds: awarding past
+ * the fifth starts a fresh series, and finishing the fifth crowns the
+ * standings leader as champion.
  */
 export function awardChampionshipPoints(save, rows) {
   if (!save.championship || typeof save.championship !== 'object') {
-    save.championship = { points: {}, rounds: 0 };
+    save.championship = { points: {}, rounds: 0, champion: null };
   }
-  if (!save.championship.points || typeof save.championship.points !== 'object') {
+  if (!isPointsMap(save.championship.points)) {
     save.championship.points = {};
+  }
+  if ((Number(save.championship.rounds) || 0) >= CHAMPIONSHIP_ROUNDS) {
+    save.championship.points = {};
+    save.championship.rounds = 0;
+    save.championship.champion = null;
   }
   for (const racer of rows) {
     const pts = CHAMP_POINTS[racer.position - 1] ?? 0;
     save.championship.points[racer.tag] = (Number(save.championship.points[racer.tag]) || 0) + pts;
   }
   save.championship.rounds = (Number(save.championship.rounds) || 0) + 1;
+  if (save.championship.rounds === CHAMPIONSHIP_ROUNDS) {
+    const standings = championshipStandings(save.championship.points);
+    save.championship.champion = standings.length > 0 ? standings[0].tag : null;
+  }
   return save.championship;
 }
 

@@ -11,6 +11,7 @@ import { createInput } from './input.js';
 import { createSoundSystem } from './audio.js';
 import { loadGarage, saveGarage, medalForPosition } from './storage.js';
 import { createSeededRandom } from './random.js';
+import { NIGHT_OUTER } from './palette.js';
 import { createParticleSystem, spawnParticles, stepParticles, drawParticles } from './particles.js';
 import {
   bakeTrackLayer, drawBoostStrips, drawCallouts, drawCar, drawFinishGantry,
@@ -18,7 +19,7 @@ import {
 } from './track-render.js';
 import { drawCountdownLights, drawHud } from './hud.js';
 import { drawMenuScreen, drawResultsScreen } from './screens.js';
-import { stageShot, parseShotQuery } from './shots.js';
+import { stageShot, parseShotQuery, STAGED_CHAMPIONSHIP_ROUNDS } from './shots.js';
 import { forwardSpeed } from './physics.js';
 
 const VIEW_W = 1280;
@@ -54,6 +55,12 @@ function bakeForRace() {
 
 /** Start a fresh race on the selected circuit with the selected chassis. */
 function startRace(seed) {
+  // A finished 5-round series resets here: the next race opens a new series
+  // instead of piling points onto a decided championship.
+  if (save.mode === 'champ' && (Number(save.championship?.rounds) || 0) >= 5) {
+    save.championship = { points: {}, rounds: 0, champion: null };
+    saveGarage(save);
+  }
   const circuit = CIRCUITS[save.selectedTrack] ?? CIRCUITS[0];
   race = createRace(circuit, seed, save.selectedCar, save.upgrades);
   particles = createParticleSystem(createSeededRandom(seed * 131 + 5));
@@ -128,7 +135,7 @@ function emitParticles(dt) {
 
 /** Draw the world: baked layer, dynamic track dressing, cars, gantry. */
 function drawWorld() {
-  ctx.fillStyle = race?.circuit?.night ? '#0B0E16' : '#EFE7D8';
+  ctx.fillStyle = race?.circuit?.night ? NIGHT_OUTER : '#EFE7D8';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   if (!race || !baked) return;
   ctx.save();
@@ -307,6 +314,15 @@ function attractInput() {
   return aiInput(player, player.car, race.geometry, player.progress, gap, STEP);
 }
 
+/** The series round number for the HUD pill: the round in play while
+ * racing (completed rounds + 1), the completed count on the results card.
+ * 0 when not in championship mode. */
+function champRoundForHud(inRace) {
+  if (save.mode !== 'champ') return 0;
+  const done = Number(save.championship?.rounds) || 0;
+  return Math.min(5, Math.max(1, done + (inRace ? 1 : 0)));
+}
+
 /** Render one frame for the current mode. */
 function draw() {
   input.clearButtons();
@@ -316,10 +332,10 @@ function draw() {
     // behind it with no racing HUD.
     drawMenuScreen(ctx, VIEW_W, VIEW_H, save, input, race.time);
   } else if (mode === 'results') {
-    drawHud(ctx, race, VIEW_W, VIEW_H, save.soundOn);
+    drawHud(ctx, race, VIEW_W, VIEW_H, save.soundOn, champRoundForHud(false));
     drawResultsScreen(ctx, VIEW_W, VIEW_H, race, save, input, resultsIsRecord);
   } else {
-    drawHud(ctx, race, VIEW_W, VIEW_H, save.soundOn);
+    drawHud(ctx, race, VIEW_W, VIEW_H, save.soundOn, champRoundForHud(true));
     if (race.phase !== PHASE_RACING && race.phase !== PHASE_FINISHED) {
       drawCountdownLights(ctx, race, VIEW_W);
     }
@@ -346,11 +362,13 @@ if (isShotMode) {
   particles = createParticleSystem(createSeededRandom(shot.seed * 131 + 5));
   // Staged championship table for the screenshot scenes: four rounds in,
   // VEX leads the series and the player sits second — the same numbers the
-  // results card and the menu strip show in every ?shot= render.
-  save.championship = {
-    points: { VEX: 38, SOL: 34, KOR: 26, TAR: 22, MIR: 18, ORO: 14, ZEP: 10, TIT: 8 },
-    rounds: 4,
-  };
+  // results card and the menu strip show in every ?shot= render. Built by
+  // awarding four staged classifications, so the table sums to exactly
+  // 4 x 39 = 156 points (see STAGED_CHAMPIONSHIP_ROUNDS in shots.js).
+  save.championship = { points: {}, rounds: 0, champion: null };
+  for (const tags of STAGED_CHAMPIONSHIP_ROUNDS) {
+    awardChampionshipPoints(save, tags.map((tag, i) => ({ position: i + 1, tag })));
+  }
   if (staged.mode === 'menu') {
     mode = 'menu';
     save.selectedTrack = 0;

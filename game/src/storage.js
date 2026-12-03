@@ -14,7 +14,7 @@ const DEFAULT_SAVE = {
   unlockedCars: [true, true, false, false],
   bestLaps: {},
   medals: {},
-  championship: { points: {}, rounds: 0 },
+  championship: { points: {}, rounds: 0, champion: null },
   soundOn: true,
 };
 
@@ -24,8 +24,19 @@ export function loadGarage() {
     const raw = globalThis.localStorage?.getItem(SAVE_KEY);
     if (!raw) return structuredClone(DEFAULT_SAVE);
     const parsed = JSON.parse(raw);
+    // A tampered save may carry points as a string or an array; spreading
+    // one would mint junk tags ("0", "1") at 0 pts, so only a plain object
+    // is accepted and anything else restarts the series empty.
+    const rawPoints = parsed.championship.points;
+    const points = (rawPoints !== null && typeof rawPoints === 'object' && !Array.isArray(rawPoints))
+      ? { ...rawPoints }
+      : {};
     const championship = (parsed.championship !== null && typeof parsed.championship === 'object')
-      ? { points: { ...(parsed.championship.points ?? {}) }, rounds: Number(parsed.championship.rounds) || 0 }
+      ? {
+        points,
+        rounds: Number(parsed.championship.rounds) || 0,
+        champion: typeof parsed.championship.champion === 'string' ? parsed.championship.champion : null,
+      }
       : structuredClone(DEFAULT_SAVE.championship);
     return {
       ...structuredClone(DEFAULT_SAVE),
