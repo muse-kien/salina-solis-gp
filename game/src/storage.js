@@ -27,7 +27,7 @@ export function loadGarage() {
     // A tampered save may carry points as a string or an array; spreading
     // one would mint junk tags ("0", "1") at 0 pts, so only a plain object
     // is accepted and anything else restarts the series empty.
-    const rawPoints = parsed.championship.points;
+    const rawPoints = parsed.championship?.points;
     const points = (rawPoints !== null && typeof rawPoints === 'object' && !Array.isArray(rawPoints))
       ? { ...rawPoints }
       : {};

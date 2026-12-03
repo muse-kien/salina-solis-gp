@@ -247,4 +247,32 @@ assert.equal(ordinal(8), '8TH');
   console.log('keyboard: Digit1-5 select all 5 circuits, night reachable via Digit5');
 }
 
+// 14. A v1 save with no championship key at all — or championship: null —
+// must NOT wipe the rest of the garage: credits, upgrades and best laps
+// survive, only the championship series restarts empty.
+{
+  const realStorage = globalThis.localStorage;
+  try {
+    const legacy = {
+      credits: 9000,
+      selectedCar: 2,
+      upgrades: { turbine: 5, aero: 3, capacitor: 1 },
+      bestLaps: { mirador: 103456, nightflats: 266630 },
+    };
+    for (const save of [legacy, { ...legacy, championship: null }]) {
+      globalThis.localStorage = { getItem: () => JSON.stringify(save) };
+      const loaded = loadGarage();
+      assert.equal(loaded.credits, 9000, 'credits must survive a championship-less save');
+      assert.deepEqual(loaded.upgrades, { turbine: 5, aero: 3, capacitor: 1 }, 'upgrades must survive');
+      assert.deepEqual(loaded.bestLaps, { mirador: 103456, nightflats: 266630 }, 'best laps must survive');
+      assert.equal(loaded.selectedCar, 2);
+      assert.deepEqual(loaded.championship, { points: {}, rounds: 0, champion: null }, 'championship restarts empty');
+    }
+    console.log('legacy save guard: credits/upgrades/best laps survive a missing or null championship');
+  } finally {
+    if (realStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = realStorage;
+  }
+}
+
 console.log('all determinism tests passed');
