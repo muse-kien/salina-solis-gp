@@ -121,6 +121,40 @@ export function fractionOfIndex(geometry, index) {
   return geometry.distances[index] / geometry.length;
 }
 
+/**
+ * The centreline sample at (or just before) an arc-length distance along
+ * the lap. Unlike sampleIndexAtFraction this is true arc length: the
+ * samples are evenly spaced per spline segment, not per metre, so an
+ * index fraction and an arc-length fraction disagree by up to ~8% of a
+ * lap on these circuits. Anything placed by metres (grid rows, reset
+ * spots) must go through here, never through pointAtFraction.
+ */
+export function indexAtDistance(geometry, distance) {
+  const length = geometry.length;
+  const d = ((distance % length) + length) % length;
+  let lo = 0;
+  let hi = geometry.count - 1;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi + 1) / 2);
+    if (geometry.distances[mid] <= d) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+/** World position and heading at an arc-length distance, offset sideways. */
+export function pointAtDistance(geometry, distance, lateral = 0) {
+  const index = indexAtDistance(geometry, distance);
+  const p = geometry.points[index];
+  const heading = geometry.headings[index];
+  return {
+    x: p[0] + Math.cos(heading + Math.PI / 2) * lateral,
+    y: p[1] + Math.sin(heading + Math.PI / 2) * lateral,
+    heading,
+    index,
+  };
+}
+
 /** The sharpest curvature within `lookAhead` samples after `index` (AI braking). */
 export function maxCurvatureAhead(geometry, index, lookAhead) {
   let peak = 0;

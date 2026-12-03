@@ -12,6 +12,7 @@ export function createSoundSystem() {
   let engineOsc = null;
   let engineOsc2 = null;
   let engineFilter = null;
+  let engineGain = null;
   let whineOsc = null;
   let noiseGain = null;
   let muted = false;
@@ -31,8 +32,8 @@ export function createSoundSystem() {
       engineFilter = ctx.createBiquadFilter();
       engineFilter.type = 'lowpass';
       engineFilter.frequency.value = 240;
-      const engineGain = ctx.createGain();
-      engineGain.gain.value = 0.06;
+      engineGain = ctx.createGain();
+      engineGain.gain.value = 0;
       engineOsc = ctx.createOscillator();
       engineOsc.type = 'sawtooth';
       engineOsc2 = ctx.createOscillator();
@@ -108,6 +109,10 @@ export function createSoundSystem() {
       engineFilter.frequency.setTargetAtTime(180 + (rpm / 9000) * 1300, t, 0.08);
       const noiseLevel = !racing ? 0 : offTrack ? 0.1 : Math.min(0.14, slipAmount * 0.0035);
       noiseGain.gain.setTargetAtTime(noiseLevel, t, 0.06);
+      // The engine drone itself must fall silent outside a live race:
+      // the gain used to sit at 0.06 forever, so the last race's RPM kept
+      // droning over the results screen and the menu.
+      if (engineGain) engineGain.gain.setTargetAtTime(racing ? 0.06 : 0, t, 0.08);
     },
     beep(final) { tone(final ? 880 : 440, final ? 880 : 440, final ? 0.42 : 0.13, 'square', 0.12); if (final) tone(1320, 1320, 0.42, 'square', 0.07); },
     boost() { tone(220, 880, 0.34, 'triangle', 0.22); },

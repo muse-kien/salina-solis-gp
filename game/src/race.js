@@ -5,7 +5,7 @@
 // events and the final classification. It is pure simulation — no drawing and
 // no host clock — so a fixed seed and fixed inputs replay a race exactly.
 
-import { buildTrackGeometry, nearestOnTrack, pointAtFraction } from './track-geometry.js';
+import { buildTrackGeometry, nearestOnTrack, pointAtDistance } from './track-geometry.js';
 import { createCar, stepCar, collideWithBarrier, collideCars, forwardSpeed } from './physics.js';
 import { aiInput } from './ai.js';
 import { createSeededRandom } from './random.js';
@@ -92,10 +92,13 @@ export function awardChampionshipPoints(save, rows) {
 /** Format a race time in seconds as M:SS.cc for the telemetry readouts. */
 export function formatRaceTime(seconds) {
   if (!Number.isFinite(seconds) || seconds < 0) return '--:--.--';
-  const minutes = Math.floor(seconds / 60);
-  const rest = seconds - minutes * 60;
-  const whole = Math.floor(rest);
-  const hundredths = Math.floor((rest - whole) * 100);
+  // Work in whole centiseconds: subtracting the whole seconds first and
+  // flooring the remainder lost a centisecond to float error (a stored
+  // 28.29 displayed as 0:28.28).
+  const totalCs = Math.floor(seconds * 100 + 1e-6);
+  const minutes = Math.floor(totalCs / 6000);
+  const whole = Math.floor((totalCs % 6000) / 100);
+  const hundredths = totalCs % 100;
   return `${minutes}:${String(whole).padStart(2, '0')}.${String(hundredths).padStart(2, '0')}`;
 }
 
@@ -139,13 +142,16 @@ export function createRace(circuit, seed = 7, carIndex = 0, upgrades = {}) {
     const row = Math.floor(slot / 2);
     const side = slot % 2 === 0 ? -1 : 1;
     const back = 26 + row * 52;
-    const spot = pointAtFraction(geometry, 1 - back / geometry.length, side * circuit.roadWidth * 0.21);
+    // Grid rows are placed by true arc length: feeding `back` through the
+    // index-fraction helper squeezed the rows to 20-37 units apart on the
+    // short closing segment (cars are 46 long, so the grid overlapped).
+    const spot = pointAtDistance(geometry, geometry.length - back, side * circuit.roadWidth * 0.21);
     const car = createCar(spot.x, spot.y, spot.heading, spec);
     return {
       isPlayer,
       tag: driver.tag,
       name: driver.name,
-      number: driver.number,
+      number: driver.number ?? spec.number,
       color: spec.color,
       stripe: spec.stripe,
       car,
@@ -155,14 +161,16 @@ export function createRace(circuit, seed = 7, carIndex = 0, upgrades = {}) {
       boostCooldown: 2 + random() * 4,
       pace: driver.pace ?? 1,
       progress: -back,
-      lastFraction: 1 - back / geometry.length,
+      lastFraction: geometry.distances[spot.index] / geometry.length,
+      lineProgress: -Infinity,
       lap: 0,
       lapStart: 0,
       currentLap: 0,
       bestLap: Infinity,
       lastLap: 0,
       sector: 0,
-      sectorStartProgress: -back,
+      sectorStartTime: 0,
+      lastSector: 0,
       lastSectorDelta: 0,
       finished: false,
       finishTime: 0,
@@ -191,6 +199,7 @@ export function createRace(circuit, seed = 7, carIndex = 0, upgrades = {}) {
     callouts: [],
     credits: { finish: 0, fastestLap: 0, skill: 0 },
     overtakeCount: 0,
+    bestPlayerPosition: 5,
     driftScore: 0,
     playerBestSector: [Infinity, Infinity, Infinity],
     finishedAt: 0,
@@ -242,43 +251,71 @@ function completeLap(race, racer) {
 
 /** Advance progress/lap bookkeeping for one racer from its centreline sample. */
 function updateProgress(race, racer, nearest) {
+  const lapBefore = racer.lap;
   const fraction = race.geometry.distances[nearest.index] / race.geometry.length;
   let delta = fraction - racer.lastFraction;
+  let wrapped = false;
   if (delta < -0.5) {
     delta += 1;
-    completeLap(race, racer);
+    wrapped = true;
   } else if (delta > 0.5) {
     delta -= 1;
   }
   racer.progress += delta * race.geometry.length;
+  // A crossing only counts as a lap after more than half a lap of net
+  // progress since the last counted crossing. Without this guard, driving
+  // (or being shoved) back over the line and forward again farms laps:
+  // reverse across, forward across, repeat, and a 3-lap race "finishes"
+  // in seconds with a bogus track record.
+  if (wrapped && racer.progress - racer.lineProgress > 0.5 * race.geometry.length) {
+    racer.lineProgress = racer.progress;
+    completeLap(race, racer);
+  }
   racer.lastFraction = fraction;
   racer.currentLap = race.raceTime - racer.lapStart;
   const sector = Math.min(2, Math.floor(fraction * 3));
   if (sector !== racer.sector) {
-    if (racer.isPlayer && racer.lap >= 1 && racer.lap <= race.circuit.laps) {
-      const sectorTime = (racer.progress - racer.sectorStartProgress) / Math.max(1, forwardSpeed(racer.car) + 120);
+    // Sector splits are real elapsed times, scored only for sectors run
+    // inside a lap that began at the line (lapBefore >= 1): the old code
+    // divided sector distance by current speed (a fake "time"), stored
+    // the ~0.4 s grid roll as the Sector 3 best, and labelled the split
+    // with the NEXT sector's number.
+    if (racer.isPlayer && lapBefore >= 1 && lapBefore <= race.circuit.laps) {
+      const sectorTime = race.raceTime - racer.sectorStartTime;
+      // A real sector takes seconds; a sub-second "sector" is a boundary
+      // re-crossing after a spin/reverse, not a split — never score it.
+      if (sectorTime < 1) {
+        racer.sector = sector;
+        racer.sectorStartTime = race.raceTime;
+        return;
+      }
       const best = race.playerBestSector[racer.sector];
       racer.lastSectorDelta = Number.isFinite(best) ? sectorTime - best : 0;
       if (sectorTime < best) race.playerBestSector[racer.sector] = sectorTime;
+      racer.lastSector = racer.sector;
     }
     racer.sector = sector;
-    racer.sectorStartProgress = racer.progress;
+    racer.sectorStartTime = race.raceTime;
   }
 }
 
 /** Sort racers into live positions by total progress (finished cars first). */
 function updatePositions(race) {
-  const playerBefore = race.player.position;
   const sorted = [...race.racers].sort((a, b) => {
-    if (a.finished && b.finished) return a.finishTime - b.finishTime;
+    if (a.finished && b.finished) return (a.finishTime - b.finishTime) || (b.progress - a.progress);
     if (a.finished) return -1;
     if (b.finished) return 1;
     return b.progress - a.progress;
   });
   for (let i = 0; i < sorted.length; i += 1) sorted[i].position = i + 1;
-  if (race.phase === PHASE_RACING && race.player.position < playerBefore) {
-    race.overtakeCount += playerBefore - race.player.position;
-    race.credits.skill += 15 * (playerBefore - race.player.position);
+  // Overtake credits pay only for reaching a NEW best position: two cars
+  // running side by side flip positions every frame, and paying on every
+  // re-gain would farm credits (and spam OVERTAKE! callouts) for free.
+  if (race.phase === PHASE_RACING && race.player.position < race.bestPlayerPosition) {
+    const gained = race.bestPlayerPosition - race.player.position;
+    race.bestPlayerPosition = race.player.position;
+    race.overtakeCount += gained;
+    race.credits.skill += 15 * gained;
     addCallout(race, 'OVERTAKE!', race.player.car.x, race.player.car.y - 44, '#22C55E');
     race.events.push({ type: 'overtake' });
   }
@@ -320,6 +357,10 @@ export function stepRace(race, playerInput, dt) {
       collideWithBarrier(racer.car, after, race.circuit.roadWidth / 2);
       updateProgress(race, racer, after);
     }
+    // Keep the classification live during the cool-down: rivals are still
+    // finishing, so the results table must order by real finish order,
+    // not by the progress snapshot taken when the player crossed.
+    updatePositions(race);
     return;
   }
 
@@ -369,7 +410,11 @@ export function stepRace(race, playerInput, dt) {
         }
       }
     }
-    if (onBoostStrip(race, race.geometry.distances[nearAfter.index] / race.geometry.length)) {
+    // Charge test in index space, the same space drawBoostStrips and the
+    // minimap use to paint the chevrons: in arc-length space the charge
+    // zone sat up to ~260 units away from the painted strip on Night
+    // Flats, so driving over the chevrons charged nothing.
+    if (onBoostStrip(race, nearAfter.index / race.geometry.count)) {
       const wasCharged = car.boostMeter;
       car.boostMeter = Math.min(100, car.boostMeter + BOOST_CHARGE_STRIP * dt * racer.tuning.boost);
       if (racer.isPlayer && wasCharged < 100 && car.boostMeter >= 100) {

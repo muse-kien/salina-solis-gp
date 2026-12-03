@@ -19,7 +19,7 @@ const GRIP_BUDGET = 6500;
  * (Infinity when clear).
  */
 export function aiInput(driver, car, geometry, progress, carAheadGap, dt) {
-  const fraction = (progress / geometry.length) % 1;
+  const fraction = ((progress / geometry.length) % 1 + 1) % 1;
   const lookFraction = fraction + LOOKAHEAD_DISTANCE / geometry.length;
 
   // Personal lane: a slow sine over the lap, kept inside the asphalt.

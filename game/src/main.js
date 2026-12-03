@@ -21,6 +21,7 @@ import { drawCountdownLights, drawHud } from './hud.js';
 import { drawMenuScreen, drawResultsScreen } from './screens.js';
 import { stageShot, parseShotQuery, STAGED_CHAMPIONSHIP_ROUNDS } from './shots.js';
 import { forwardSpeed } from './physics.js';
+import { nearestOnTrack } from './track-geometry.js';
 
 const VIEW_W = 1280;
 const VIEW_H = 720;
@@ -96,7 +97,7 @@ function recordResults() {
   save.credits += totalCredits(race);
   if (save.mode === 'champ') awardChampionshipPoints(save, classification(race));
   saveGarage(save);
-  sound.victory();
+  if (player.position <= 3) sound.victory();
 }
 
 /** The camera follows the player with look-ahead and speed-based zoom. */
@@ -242,7 +243,9 @@ function handleResultsActions() {
 function stepOnce(dt) {
   input.poll();
   if (input.consume('mute')) {
-    save.soundOn = sound.toggleMute();
+    // toggleMute returns the MUTED flag; soundOn is its inverse. Storing
+    // it directly inverted both the HUD label and the saved setting.
+    save.soundOn = !sound.toggleMute();
     saveGarage(save);
   }
   if (mode === 'menu') {
@@ -252,30 +255,45 @@ function stepOnce(dt) {
     race.events.length = 0;
     if (race.phase === PHASE_FINISHED || attractTimer > 150) startAttractRace();
     updateCamera(dt);
+    sound.updateEngine(0, 0, false, false);
     handleMenuActions();
+    input.pressed.clear();
     return;
   }
   if (mode === 'results') {
     stepRace(race, { throttle: 0, steer: 0, drift: false, boost: false }, dt);
     race.events.length = 0;
+    emitParticles(dt);
     updateCamera(dt);
+    sound.updateEngine(0, 0, false, false);
     handleResultsActions();
+    input.pressed.clear();
     return;
   }
   // Live race.
   if (input.consume('pause')) paused = !paused;
   if (input.consume('back')) {
     saveGarage(save);
+    input.pressed.clear();
     startAttractRace();
     return;
   }
   if (input.consume('reset')) {
-    const spot = race.geometry.points[race.player.lastFraction ? Math.floor(race.player.lastFraction * race.geometry.count) % race.geometry.count : 0];
-    race.player.car.x = spot[0];
-    race.player.car.y = spot[1];
-    race.player.car.vx = 0;
-    race.player.car.vy = 0;
-    race.player.car.heading = race.geometry.headings[Math.floor(race.player.lastFraction * race.geometry.count) % race.geometry.count];
+    // Reset puts the car back on the centreline AT ITS OWN position
+    // (nearest sample), during live racing only. The old code indexed the
+    // sample array with the arc-length fraction, teleporting the car up
+    // to ~340 units forward — R became a warp key, usable even while
+    // paused or counting down.
+    if (race.phase === PHASE_RACING && !paused) {
+      const near = nearestOnTrack(race.geometry, race.player.car.x, race.player.car.y);
+      const spot = race.geometry.points[near.index];
+      race.player.car.x = spot[0];
+      race.player.car.y = spot[1];
+      race.player.car.vx = 0;
+      race.player.car.vy = 0;
+      race.player.car.heading = race.geometry.headings[near.index];
+      race.player.lastFraction = race.geometry.distances[near.index] / race.geometry.length;
+    }
   }
   if (!paused) {
     stepRace(race, {
@@ -297,6 +315,10 @@ function stepOnce(dt) {
   if (statusLine) {
     statusLine.textContent = `Lap ${Math.min(Math.max(race.player.lap, 1), race.circuit.laps)} of ${race.circuit.laps}, position ${race.player.position} of 8, ${Math.round(car.speed * 0.78)} kilometres per hour.`;
   }
+  // One-shot flags live for exactly one step: an unconsumed flag used to
+  // survive across screens (Esc queued in the garage instantly quit the
+  // next race; Enter queued during a race skipped the results card).
+  input.pressed.clear();
 }
 
 /** Attract-mode pilot: reuse the rival AI for the camera car. */
@@ -336,7 +358,10 @@ function draw() {
     drawResultsScreen(ctx, VIEW_W, VIEW_H, race, save, input, resultsIsRecord);
   } else {
     drawHud(ctx, race, VIEW_W, VIEW_H, save.soundOn, champRoundForHud(true));
-    if (race.phase !== PHASE_RACING && race.phase !== PHASE_FINISHED) {
+    // Countdown lights during the countdown and for a beat after GO, so
+    // the green GO! state of the lights card is actually seen (it used
+    // to be unreachable: the card was only drawn during countdown).
+    if (race.phase !== PHASE_FINISHED && (race.phase !== PHASE_RACING || race.raceTime < 0.7)) {
       drawCountdownLights(ctx, race, VIEW_W);
     }
     if (paused) {
@@ -356,6 +381,16 @@ function draw() {
 
 // ---- Boot: either a staged screenshot scene or the live game. ----
 if (isShotMode) {
+  // Screenshot scenes must render identically in any browser: reset the
+  // save fields the scenes display (credits, medals, best laps, sound
+  // label, upgrades, car unlocks) to the fresh-profile defaults instead
+  // of whatever the visitor's localStorage happens to hold.
+  save.credits = 1450;
+  save.bestLaps = {};
+  save.medals = {};
+  save.soundOn = true;
+  save.upgrades = { turbine: 2, aero: 1, capacitor: 2 };
+  save.unlockedCars = [true, true, false, false];
   const staged = stageShot(shot.name, shot.seed);
   race = staged.race;
   bakeForRace();

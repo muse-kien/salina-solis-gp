@@ -1,5 +1,63 @@
 # CHANGELOG — Salina Solis GP
 
+## v4 (2026-12-03, unsubmitted — 5-round QC pass on v3, parent submits)
+
+- **Lap farming closed.** A line crossing now counts only after more than
+  half a lap of net progress since the last counted crossing
+  (`lineProgress` guard in `updateProgress`). Reversing back over the
+  line and forward again used to award instant laps, ~1 s "track
+  records" and ~4 s race wins; verified blocked in simulation while
+  genuine laps still count.
+- **One fraction space.** The root cause of three bugs was mixing
+  arc-length fractions with sample-index fractions (they diverge by up
+  to ~8% of a lap). Boost strips now charge in the same index space the
+  chevrons are painted in (they sat up to ~260 units apart on Night
+  Flats — driving over the gold paint charged nothing). Grid rows and
+  painted slots are placed by true arc length via the new
+  `pointAtDistance` helper: row gaps are now 47–61 units on all five
+  circuits instead of 20–37, so the 46-unit cars no longer overlap on
+  the grid. The R reset now snaps to the car's own nearest centreline
+  sample (it teleported up to ~340 units forward, even while paused or
+  counting down).
+- **Input hygiene.** One-shot key flags live for exactly one step:
+  Enter queued during a race no longer skips the results card, Esc
+  queued in the garage no longer quits the race it starts. The mute
+  toggle was inverted (`soundOn` stored the muted flag) — fixed, and
+  the engine drone now fades out on the menu/results instead of droning
+  at the last race's RPM forever.
+- **Player roof number.** The player's car rendered the literal text
+  "undefined" on its roof roundel (`driver.number` missing for the
+  player record); it now falls back to the chassis number.
+- **Results stay live.** Positions keep sorting during the cool-down
+  lap, so the classification is the real finish order with monotonic
+  gaps; unfinished cars read RUNNING, not DNF. Overtake credits pay
+  only for reaching a new best position (side-by-side position flips
+  farmed +15 SC per re-gain). Same-tick finishes break ties by
+  progress.
+- **Save hardening.** `loadGarage` sanitises every field (credits,
+  selections, upgrade levels, unlocks, lap/medal maps, fractional
+  championship rounds): a tampered save can no longer freeze the game
+  in `draw()` or make the shop pay the player for a negative-level
+  upgrade. Shot mode renders from fresh-profile defaults, so the
+  gallery is identical in any browser.
+- **Telemetry honesty.** Sector splits are real elapsed times (was:
+  sector distance ÷ current speed), labelled with the sector just
+  completed, never scored for the grid roll or a sub-second boundary
+  re-crossing. The tachometer no longer collapses to ~1800 rpm above
+  372 units/s under boost (band is computed within the current gear).
+  `formatRaceTime` uses centisecond arithmetic (a stored 28.29 no
+  longer displays as 0:28.28). Reverse speed is capped on both axes
+  (was: vx only, so reversing north/south hit full top speed).
+- **Countdown completes.** All five start lights now light, the green
+  GO! state shows for a beat, and the lights card carries a quiet
+  "SHIFT = DRIFT · SPACE = SOLAR BOOST" hint. The position badge's
+  "/ 8" is positioned by measured text width (no more cramped badge on
+  wide fallback fonts), and canvas lineWidth leaks in the telemetry
+  cluster and circuit outlines are contained.
+- **Screenshots re-rendered** from the patched game (seed 7): grid cars
+  sit in their painted slots, the player roundel reads 01, the badge
+  has room to breathe, results gaps are monotonic.
+
 ## v3 (2026-12-03, unsubmitted — built for resubmission before the 20:00Z deadline)
 
 - **Championship now ends.** A series is exactly 5 rounds: the results card

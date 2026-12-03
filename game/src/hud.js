@@ -41,10 +41,12 @@ function drawStandings(ctx, race) {
   ctx.fillStyle = HUD_TEXT;
   ctx.font = `700 44px ${DISPLAY_FONT}`;
   ctx.textAlign = 'left';
-  ctx.fillText(ordinal(player.position), 0, 0);
+  const ordLabel = ordinal(player.position);
+  ctx.fillText(ordLabel, 0, 0);
+  const ordW = ctx.measureText(ordLabel).width;
   ctx.fillStyle = HUD_MUTED;
   ctx.font = `700 19px ${DISPLAY_FONT}`;
-  ctx.fillText('/ 8', 86, 0);
+  ctx.fillText('/ 8', ordW + 8, 0);
   ctx.restore();
   microLabel(ctx, 'POSITION', 24, 26);
   const rows = classification(race).slice(0, 5);
@@ -86,7 +88,7 @@ function drawLapHeader(ctx, race, viewW) {
   if (player.lastSectorDelta !== 0 && race.phase === PHASE_RACING) {
     const good = player.lastSectorDelta < 0;
     ctx.fillStyle = good ? HUD_GOOD : BOOST_GOLD;
-    const label = `S${player.sector + 1} ${player.lastSectorDelta > 0 ? '+' : ''}${player.lastSectorDelta.toFixed(2)}s`;
+    const label = `S${player.lastSector + 1} ${player.lastSectorDelta > 0 ? '+' : ''}${player.lastSectorDelta.toFixed(2)}s`;
     ctx.font = `700 12px ${MONO_FONT}`;
     const w = ctx.measureText(label).width + 18;
     ctx.fillRect(viewW / 2 - w / 2, 72, w, 20);
@@ -216,6 +218,7 @@ function drawTelemetryCluster(ctx, race, viewW, viewH) {
   ctx.fillStyle = car.boostActive > 0 ? '#FFE066' : BOOST_GOLD;
   ctx.fillRect(x + 92, y + 86, 132 * (car.boostMeter / 100), 11);
   ctx.strokeStyle = HUD_BORDER;
+  ctx.lineWidth = 1;
   ctx.strokeRect(x + 92.5, y + 86.5, 131, 10);
   if (car.boostActive > 0) {
     ctx.fillStyle = '#FFE066';
@@ -252,11 +255,11 @@ export function drawHud(ctx, race, viewW, viewH, soundOn, champRound = 0) {
 /** The 5-pod start light bar for the countdown screen. */
 export function drawCountdownLights(ctx, race, viewW) {
   const lit = race.phase === PHASE_COUNTDOWN
-    ? Math.min(4, Math.floor((3.2 - race.countdown) / 3.2 * 4) + (race.countdown < 3 ? 1 : 0))
+    ? Math.min(5, Math.floor((3.2 - race.countdown) / 3.2 * 5) + 1)
     : 5;
   const w = 300;
   const x = viewW / 2 - w / 2;
-  hudCard(ctx, x, 86, w, 74);
+  hudCard(ctx, x, 86, w, 96);
   for (let i = 0; i < 5; i += 1) {
     const cx = x + 42 + i * 54;
     ctx.beginPath();
@@ -276,6 +279,11 @@ export function drawCountdownLights(ctx, race, viewW) {
   } else {
     // The "· NIGHT" suffix only when the circuit name does not already say it.
     const nightSuffix = race.circuit.night && !race.circuit.name.toUpperCase().includes('NIGHT') ? ' · NIGHT' : '';
-    ctx.fillText(`${race.circuit.name.toUpperCase()} · ${race.circuit.laps} LAPS · 8 RACERS${nightSuffix}`, viewW / 2, 152);
+    ctx.fillText(`${race.circuit.name.toUpperCase()} · ${race.circuit.laps} LAPS · 8 RACERS${nightSuffix}`, viewW / 2, 152, w - 24);
+    // First-seconds discoverability: the two hidden charge mechanics get
+    // one quiet line inside the lights card while the player waits for GO.
+    ctx.fillStyle = HUD_MUTED;
+    ctx.font = `600 11px ${DISPLAY_FONT}`;
+    ctx.fillText('SHIFT = DRIFT · SPACE = SOLAR BOOST', viewW / 2, 172, w - 24);
   }
 }

@@ -11,7 +11,7 @@ import {
   MESA_SHADOW, NIGHT_GROUND, NIGHT_OVERLAY, RACING_GROOVE, SALT_CRUST, SALT_DIKE, SUN_SHADOW,
 } from './palette.js';
 import { createSeededRandom } from './random.js';
-import { pointAtFraction } from './track-geometry.js';
+import { pointAtDistance, pointAtFraction } from './track-geometry.js';
 import { CAR_LENGTH, CAR_WIDTH } from './physics.js';
 
 const WORLD_PAD = 660;
@@ -120,7 +120,10 @@ function drawGridSlots(ctx, geometry) {
     const row = Math.floor(slot / 2);
     const side = slot % 2 === 0 ? -1 : 1;
     const back = 26 + row * 52;
-    const spot = pointAtFraction(geometry, 1 - back / geometry.length, side * half * 0.21);
+    // Arc-length placement, matching makeRacer: the painted slot must sit
+    // exactly where the car is placed (index-fraction placement squeezed
+    // the rows together on the short closing segment).
+    const spot = pointAtDistance(geometry, geometry.length - back, side * half * 0.21);
     ctx.save();
     ctx.translate(spot.x, spot.y);
     ctx.rotate(spot.heading);

@@ -90,8 +90,16 @@ export function stepCar(car, input, dt, surface, tuning) {
     car.vx *= topSpeed / speedNow;
     car.vy *= topSpeed / speedNow;
   }
-  if (input.throttle < 0 && fwd < -REVERSE_MAX) {
-    car.vx *= REVERSE_MAX / Math.max(1, -fwd) * (fwd < 0 ? 1 : 1);
+  // Reverse speed cap: scale BOTH velocity components. The old code
+  // scaled only vx, so heading north/south the car reversed at full top
+  // speed instead of REVERSE_MAX.
+  if (input.throttle < 0) {
+    const fwdNow = car.vx * fx + car.vy * fy;
+    if (fwdNow < -REVERSE_MAX) {
+      const k = REVERSE_MAX / -fwdNow;
+      car.vx *= k;
+      car.vy *= k;
+    }
   }
 
   car.x += car.vx * dt;
@@ -168,6 +176,10 @@ export function gearForSpeed(car) {
 /** Tachometer value 0..9000 rpm from speed within the current gear band. */
 export function rpmForSpeed(car) {
   const fwd = Math.abs(forwardSpeed(car));
-  const band = (fwd % 62) / 62;
+  // Band within the CURRENT gear: (fwd % 62) wrapped to zero above
+  // 6 * 62 = 372 units/s, collapsing the tach to ~1800 rpm mid-boost
+  // (boosted top speed is ~410-500 units/s).
+  const gear = gearForSpeed(car);
+  const band = Math.min(1, Math.max(0, (fwd - (gear - 1) * 62) / 62));
   return Math.round(1800 + band * 6600 + (car.boostActive > 0 ? 500 : 0));
 }

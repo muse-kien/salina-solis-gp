@@ -32,6 +32,7 @@ function drawCircuitOutline(ctx, circuit, x, y, w, h, color) {
   const geometry = circuitOutline(circuit);
   const { bounds } = geometry;
   const scale = Math.min(w / (bounds.maxX - bounds.minX), h / (bounds.maxY - bounds.minY));
+  ctx.save();
   ctx.beginPath();
   geometry.points.forEach((p, i) => {
     const mx = x + (p[0] - bounds.minX) * scale;
@@ -46,6 +47,7 @@ function drawCircuitOutline(ctx, circuit, x, y, w, h, color) {
   const start = geometry.points[0];
   ctx.fillStyle = '#F7F1E3';
   ctx.fillRect(x + (start[0] - bounds.minX) * scale - 3, y + (start[1] - bounds.minY) * scale - 3, 6, 6);
+  ctx.restore();
 }
 
 /** Five-segment upgrade pips, e.g. level 3 renders three filled blocks. */
@@ -333,7 +335,7 @@ export function drawResultsScreen(ctx, viewW, viewH, race, save, input, isRecord
     ctx.fillText(`${racer.position}  ${racer.tag}  ${racer.name}`, x + 54, ry);
     ctx.textAlign = 'right';
     const gap = racer.position === 1 ? 'WINNER' : `+${(racer.finishTime - rows[0].finishTime).toFixed(2)}s`;
-    ctx.fillText(racer.finished ? gap : 'DNF', x + w - 190, ry);
+    ctx.fillText(racer.finished ? gap : 'RUNNING', x + w - 190, ry);
     ctx.fillStyle = HUD_MUTED;
     ctx.fillText(formatRaceTime(racer.bestLap), x + w - 40, ry);
   });
